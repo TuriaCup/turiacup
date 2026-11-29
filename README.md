@@ -279,8 +279,11 @@ Se hará si el comité decide seguir adelante:
 
 11. **Invitaciones gratuitas** generadas desde el panel (patrocinadores, árbitros, familias), con QR y sin pago.
 12. **Venta en la puerta** sin acuerdo con el banco: cartel con QR a la web de compra (pago con Stripe en el móvil
-    del asistente) y, para efectivo o datáfono propio, botón «Venta en puerta» en el escáner que registra la venta
-    y da acceso. Cuadre de caja por puesto en el panel.
+    del asistente) y, para efectivo o datáfono propio, botón «Venta en puerta» en el escáner: el personal pone
+    cuántas entradas y el email del comprador (nombre y teléfono opcionales), marca efectivo o tarjeta, y el
+    sistema crea el pedido ya pagado, envía las entradas por email como una compra normal y permite darles
+    acceso en ese momento («Vender y dejar pasar»). Sin email también funciona: se valida al momento y no se
+    envía nada. Cuadre de caja por puesto y por persona de la puerta en el panel.
 13. **Gráfica de entradas por hora** en el panel.
 14. **Gente en cada instalación en cada momento**: cada móvil de puerta se asigna a una instalación; el panel muestra
     cuántas personas hay en cada una.
