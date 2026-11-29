@@ -33,7 +33,9 @@ Base de datos: **Cloudflare D1** (`turiacup-db`, binding `DB`). Email: Resend.
   `previsualizar: true` no escribe nada) y `GET/PUT /api/admin/ajustes` (interruptor de publicación).
 - `worker/routes/entradas.js` — venta de entradas con Stripe: `/api/entradas/tipos`, `/api/entradas/comprar`
   (crea el pedido y la sesión de Stripe Checkout), `/api/entradas/pedido/:codigo`, `POST /api/stripe/webhook` y
-  `/api/admin/entradas/*` (tipos, pedidos, reenviar email, `validar`/`deshacer` del control de acceso).
+  `/api/admin/entradas/*` (tipos, pedidos, invitaciones, rifa, informe, ajustes de la puerta).
+- `worker/routes/puerta.js` — `/api/puerta/*`: escáner de la puerta (validar, deshacer, buscar, venta en puerta,
+  contador de salidas, lista sin conexión y sincronización).
   Lógica compartida en `worker/lib/entradas.js` y llamadas a Stripe sin SDK en `worker/lib/stripe.js`.
 - `worker/lib/` — `http.js` (respuestas JSON, `clean`, `escapeHtml`, `parseId`),
   `auth.js` (cookie de sesión firmada con HMAC-SHA256), `xlsx.js` (parseo del Excel de plantillas),
@@ -56,7 +58,7 @@ npm run deploy   # wrangler deploy
 ```
 
 El proyecto de Cloudflare está conectado a Git, así que un `git push` también puede desplegar.
-Los secretos (`ADMIN_PASSWORD`, `SESSION_SECRET`, `RESEND_API_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) van como secretos del
+Los secretos (`ADMIN_PASSWORD`, `SESSION_SECRET`, `RESEND_API_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `PUERTA_PASSWORD`) van como secretos del
 Worker, nunca en `wrangler.toml`; en local van en `.dev.vars` (ignorado por git). En
 `wrangler.toml` solo hay variables no sensibles (`NOTIFY_EMAIL`, `FROM_EMAIL`).
 
@@ -77,10 +79,12 @@ Worker, nunca en `wrangler.toml`; en local van en `.dev.vars` (ignorado por git)
   guarda el banner de la app como JSON (`{ texto, tipo: 'info'|'urgente', publicado_at }`); sin fila = sin aviso.
 - `schema_compartidos.sql` — **`compartidos`** (`codigo`, `titulo`, `html`): páginas que solo se ven con el
   enlace `/c/<codigo>` (propuestas de calendario para el comité). Las sirve `worker/routes/compartidos.js`.
-- `schema_entradas.sql` — `entradas_tipos`, `entradas_pedidos` (`codigo` = secreto del enlace
-  `/entradas/<codigo>`; `estado` pendiente/pagado/caducado/reembolsado), `entradas_lineas`, `entradas` (un QR por
-  fila, `TC-<codigo>`) y `entradas_accesos` (cada paso por la puerta, con `dia` en hora de Madrid). Las crea también
-  `ensureEntradasTables`.
+- `schema_entradas.sql` — `entradas_tipos`, `entradas_pedidos` (`codigo` = secreto del enlace `/entradas/<codigo>`;
+  `estado` pendiente/pagado/caducado/reembolsado; `metodo` stripe/efectivo/tarjeta/invitacion), `entradas_lineas`,
+  `entradas` (una por persona: `numero` de 9 cifras, `rifa`, estado en la puerta), `entradas_accesos` (cada escaneo:
+  entrada/salida, instalación, quién), `entradas_salidas_anonimas` (el +1), `entradas_aforo` (contadores de gente
+  dentro por día e instalación) y `rifa_sorteos`. Las crea también `ensureEntradasTables`. Ajustes en `settings`:
+  `venta_entradas`, `puerta_minutos` e `instalaciones` (JSON con hora de cierre).
 - `schema_entregas.sql` — **`upload_links`** (una fila por equipo: `slug` único con el código aleatorio,
   `last_upload_at`, `last_upload_count`) y **`staff`** (cuerpo técnico del equipo: `nombre`, `apellidos`,
   `cargo`, `dni`). Las crea también `ensureEntregasTables` al generar los enlaces.
@@ -166,11 +170,22 @@ Los dos ficheros son idempotentes (`CREATE TABLE IF NOT EXISTS`) y se aplican a 
 - **Entradas: el pedido se confirma por dos caminos** (webhook de Stripe y la página `/entradas/<codigo>`, que
   consulta la sesión a Stripe). `confirmarPedido` es idempotente gracias al `UPDATE … WHERE estado = 'pendiente'`:
   solo quien cambia el estado crea las entradas y manda el email. No lo rompas.
-- **`venta_entradas` falla en CERRADO** (como `torneo_publico`): sin ajuste o sin `STRIPE_SECRET_KEY` no se vende.
+- **`venta_entradas` falla en CERRADO** (como `torneo_publico`): sin ajuste o sin `STRIPE_SECRET_KEY` no se vende por
+  la web. La venta en puerta y las invitaciones no dependen de ese interruptor.
 - **`/entradas/:codigo` lo sirve el Worker** (`servirPaginaConCodigo` → `mis-entradas.html`), igual que
   `/plantilla/:slug`. No confundir con el fichero `entradas.html` (la página de compra).
-- **`STRIPE_API_BASE`** solo sirve para probar en local contra un Stripe simulado. En producción no se define.
-- **El control de acceso usa la sesión de admin**: quien escanea en la puerta necesita la contraseña del panel.
+- **`STRIPE_API_BASE` y `RESEND_API_BASE`** solo sirven para probar en local contra servicios simulados.
+  **`PAGO_SIMULADO = "1"`** es para una copia de pruebas con su propia D1: nunca en producción.
+- **La puerta tiene su propia sesión** (`PUERTA_PASSWORD` + nombre, cookie `puerta_session`, `sesionPuerta` en
+  `auth.js`) que solo abre `/api/puerta/*`. La sesión de admin también vale allí. Las rutas de puerta van en
+  `worker/routes/puerta.js` envueltas en `conPuerta`.
+- **Número de entrada**: 9 cifras, la última de control Luhn (`normalizarNumero`, duplicado en `control-acceso.js`).
+  El QR lleva `TC-<numero>`. Rifa: `MAX(rifa)+1` dentro del mismo lote de `crearEntradas`.
+- **La gente dentro NO se calcula leyendo todos los escaneos** (plan gratuito de D1): cada escaneo en vivo actualiza
+  `entradas_aforo` y el estado de la entrada (`registrarAcceso`). `recalcularDia` rehace el día entero y solo se usa
+  al subir escaneos sin conexión o al deshacer. Si añades otra forma de crear accesos, pasa por una de las dos.
+- **La lista sin conexión se baja por partes**: `?desde=` devuelve solo las entradas con `actualizada_at` posterior.
+  Cualquier cambio en una entrada que afecte a la puerta (anularla, una entrada nueva) debe tocar `actualizada_at`.
 - **`public/js/vendor/`** son librerías copiadas tal cual (`qrcode.js` MIT para pintar QR, `jsQR.js` Apache-2.0
   para leerlos con la cámara). No las edites.
 - **La app navega por el hash** (`#partidos`, `#equipo/12`, `#partido/34`, `#final/plata`) y reutiliza las tablas

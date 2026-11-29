@@ -1,5 +1,7 @@
 import { jsonResponse } from './lib/http.js';
-import { requireAdmin, handleLogin, handleLogout, handleMe, isAdminRequest } from './lib/auth.js';
+import {
+  requireAdmin, handleLogin, handleLogout, handleMe, isAdminRequest, handlePuertaLogin, handlePuertaLogout,
+} from './lib/auth.js';
 import { handleInscripcion } from './routes/inscripcion.js';
 import {
   handleListEquipos,
@@ -37,9 +39,28 @@ import {
   handleAdminBorrarTipo,
   handleAdminListPedidos,
   handleAdminReenviarEmail,
-  handleAdminValidarEntrada,
-  handleAdminDeshacerAcceso,
+  handleAdminAjustesPuerta,
+  handleAdminAhora,
+  handleAdminInvitacion,
+  handleAdminSorteo,
+  handleAdminListSorteos,
+  handleAdminAnularSorteo,
+  handleAdminInforme,
+  handleRecuperarEntradas,
+  handlePagoSimulado,
 } from './routes/entradas.js';
+import {
+  handlePuertaMe,
+  handleValidar,
+  handleDeshacer,
+  handleListaOffline,
+  handleSincronizar,
+  handleBuscar,
+  handleVentaPuerta,
+  handleCorregirEmailVenta,
+  handleSalidaAnonima,
+  handleOcupacion,
+} from './routes/puerta.js';
 import {
   handleImportarEquipos,
   handleGetAjustes,
@@ -142,8 +163,17 @@ async function routeAdmin(request, env, pathname, method) {
   if (pathname === '/api/admin/entradas/venta' && method === 'PUT') return handleAdminVentaEntradas(request, env);
   if (pathname === '/api/admin/entradas/tipos' && method === 'POST') return handleAdminCrearTipo(request, env);
   if (pathname === '/api/admin/entradas/pedidos' && method === 'GET') return handleAdminListPedidos(request, env);
-  if (pathname === '/api/admin/entradas/validar' && method === 'POST') return handleAdminValidarEntrada(request, env);
-  if (pathname === '/api/admin/entradas/deshacer' && method === 'POST') return handleAdminDeshacerAcceso(request, env);
+  if (pathname === '/api/admin/entradas/ahora' && method === 'GET') return handleAdminAhora(request, env);
+  if (pathname === '/api/admin/entradas/puerta' && method === 'PUT') return handleAdminAjustesPuerta(request, env);
+  if (pathname === '/api/admin/entradas/invitaciones' && method === 'POST') return handleAdminInvitacion(request, env);
+  if (pathname === '/api/admin/entradas/informe' && method === 'GET') return handleAdminInforme(request, env);
+  if (pathname === '/api/admin/entradas/sorteos') {
+    if (method === 'GET') return handleAdminListSorteos(request, env);
+    if (method === 'POST') return handleAdminSorteo(request, env);
+  }
+
+  params = matchPath('/api/admin/entradas/sorteos/:id/anular', pathname);
+  if (params && method === 'POST') return handleAdminAnularSorteo(request, env, params.id);
 
   params = matchPath('/api/admin/entradas/tipos/:id', pathname);
   if (params) {
@@ -277,18 +307,39 @@ export default {
       params = matchPath('/plantilla/:slug', pathname);
       if (params && method === 'GET') return servirPaginaConCodigo(request, env, '/subir-plantilla.html', params.slug);
 
-      if (pathname === '/api/entradas/tipos' && method === 'GET') return handleGetTiposEntrada(request, env);
+      if (pathname === '/api/entradas/tipos' && method === 'GET') return c(() => handleGetTiposEntrada(request, env));
+      if (pathname === '/api/entradas/recuperar' && method === 'POST') return handleRecuperarEntradas(request, env);
       if (pathname === '/api/entradas/comprar' && method === 'POST') return handleComprarEntradas(request, env);
       if (pathname === '/api/stripe/webhook' && method === 'POST') return handleStripeWebhook(request, env);
 
       params = matchPath('/api/entradas/pedido/:codigo', pathname);
       if (params && method === 'GET') return handleGetPedidoPublico(request, env, params.codigo);
 
+      params = matchPath('/pago-simulado/:codigo', pathname);
+      if (params && (method === 'GET' || method === 'POST')) return handlePagoSimulado(request, env, params.codigo);
+
       params = matchPath('/entradas/:codigo', pathname);
       if (params && method === 'GET') return servirPaginaConCodigo(request, env, '/mis-entradas.html', params.codigo);
 
       params = matchPath('/c/:codigo', pathname);
       if (params && method === 'GET') return handleCompartido(request, env, params.codigo);
+
+      if (pathname.startsWith('/api/puerta/')) {
+        if (pathname === '/api/puerta/login' && method === 'POST') return handlePuertaLogin(request, env);
+        if (pathname === '/api/puerta/logout' && method === 'POST') return handlePuertaLogout(request);
+        if (pathname === '/api/puerta/me' && method === 'GET') return handlePuertaMe(request, env);
+        if (pathname === '/api/puerta/validar' && method === 'POST') return handleValidar(request, env);
+        if (pathname === '/api/puerta/deshacer' && method === 'POST') return handleDeshacer(request, env);
+        if (pathname === '/api/puerta/offline' && method === 'GET') return handleListaOffline(request, env);
+        if (pathname === '/api/puerta/sincronizar' && method === 'POST') return handleSincronizar(request, env);
+        if (pathname === '/api/puerta/buscar' && method === 'GET') return handleBuscar(request, env);
+        if (pathname === '/api/puerta/venta' && method === 'POST') return handleVentaPuerta(request, env);
+        if (pathname === '/api/puerta/salida' && method === 'POST') return handleSalidaAnonima(request, env);
+        if (pathname === '/api/puerta/ocupacion' && method === 'GET') return handleOcupacion(request, env);
+        params = matchPath('/api/puerta/venta/:id/email', pathname);
+        if (params && method === 'PUT') return handleCorregirEmailVenta(request, env, params.id);
+        return jsonResponse({ error: 'No encontrado.' }, 404);
+      }
 
       if (pathname === '/api/admin/login' && method === 'POST') return handleLogin(request, env);
       if (pathname === '/api/admin/logout' && method === 'POST') return handleLogout(request);

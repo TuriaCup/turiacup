@@ -215,92 +215,73 @@ igual en los dos modos: este interruptor no los afecta.
 El estado se guarda en la tabla `settings` de D1 (`torneo_publico` = `0` o `1`), que se crea con
 `schema_ajustes.sql` en el paso 1. Si esa tabla no existiera, el torneo se comporta como no publicado.
 
-## Venta de entradas (Stripe)
+## Venta de entradas y control de acceso
 
-El público compra en `turiacup.com/entradas.html`, paga en la pasarela de Stripe y recibe un email con un
-enlace privado (`/entradas/<código>`) donde están sus entradas, cada una con su QR. En la puerta se escanean
-con el móvil desde `/control-acceso.html` (hay que haber entrado antes en el panel de admin con la contraseña).
+- **Público**: compra en `turiacup.com/entradas.html` y paga con Stripe. Ve sus entradas al momento en un enlace
+  privado (`/entradas/<código>`), que también le llega por email, con botones para guardarlas como imagen en el
+  móvil y para mandárselas por WhatsApp. Si no le llega el email: `turiacup.com/recuperar-entradas.html`.
+- **Cada entrada** lleva un QR y un **número de 9 cifras** (el último es de control: si se teclea mal, el escáner
+  dice «número mal escrito») y un **número de rifa** correlativo. Vale para las tres instalaciones y todos los días.
+- **Puerta**: `turiacup.com/control-acceso.html` en el móvil del personal (ver más abajo).
+- **Panel → Entradas**: venta, gente dentro por instalación, ajustes de la puerta, informe del día (entradas por
+  hora y cuadre de caja), tipos de entrada, invitaciones, rifa y pedidos.
 
 ### Puesta en marcha (una sola vez)
 
 1. **Cuenta de Stripe** a nombre de quien cobra (club, asociación o empresa), con su cuenta bancaria.
 2. **Tablas**: `wrangler d1 execute turiacup-db --remote --file=./schema_entradas.sql`
    (si se te olvida, el Worker las crea solo la primera vez).
-3. **Clave secreta**: en Stripe → Desarrolladores → Claves de API, copia la «Clave secreta» y guárdala:
+3. **Secretos del Worker**:
    ```bash
    wrangler secret put STRIPE_SECRET_KEY
+   wrangler secret put STRIPE_WEBHOOK_SECRET
+   wrangler secret put PUERTA_PASSWORD
    ```
-   Empieza con la de **modo de prueba** (`sk_test_…`): todo funciona igual pero sin cobrar de verdad
-   (tarjeta `4242 4242 4242 4242`). Cuando esté probado, cámbiala por la real (`sk_live_…`).
-4. **Avisos de Stripe (webhook)**: en Stripe → Desarrolladores → Webhooks → «Añadir destino»:
-   - URL: `https://turiacup.com/api/stripe/webhook`
-   - Eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-     `checkout.session.expired` y `charge.refunded`.
-   - Copia el «Secreto de firma» (`whsec_…`) y guárdalo:
-     ```bash
-     wrangler secret put STRIPE_WEBHOOK_SECRET
-     ```
-   El webhook es de prueba o real según el modo de Stripe: al pasar a real hay que crearlo otra vez en modo real.
-5. En el panel → **Entradas**: crea los tipos de entrada (nombre, precio, límite opcional, si es abono)
-   y pulsa «Abrir la venta». Con la venta abierta aparece el enlace «Entradas» en la landing.
+   - `STRIPE_SECRET_KEY`: Stripe → Desarrolladores → Claves de API → «Clave secreta». Empieza con la de modo de
+     prueba (`sk_test_…`, tarjeta `4242 4242 4242 4242`) y cámbiala por la real (`sk_live_…`) al abrir la venta.
+   - `STRIPE_WEBHOOK_SECRET`: Stripe → Desarrolladores → Webhooks → «Añadir destino», URL
+     `https://turiacup.com/api/stripe/webhook`, eventos `checkout.session.completed`,
+     `checkout.session.async_payment_succeeded`, `checkout.session.expired` y `charge.refunded`; copia el
+     «Secreto de firma» (`whsec_…`). Al pasar a modo real hay que crear el webhook otra vez en modo real.
+   - `PUERTA_PASSWORD`: la contraseña que se da al personal de control de accesos. Solo abre el escáner.
+4. En el panel → **Entradas**: crea la «Entrada general» (10 €), pon el tiempo mínimo entre entradas y las horas
+   de cierre, y pulsa «Abrir la venta por la web». Con la venta abierta aparece «Entradas» en la portada.
 
-### Cómo funciona
+### En la puerta
 
-- **Tipos de entrada**: una entrada normal vale para entrar una vez. Un **abono** vale para entrar una vez
-  cada día. Un tipo con entradas vendidas no se puede borrar, solo desactivar.
-- **Límite de unidades**: cuenta lo vendido más los pagos en curso (se reservan 35 minutos, lo que dura
-  la sesión de pago).
-- **Confirmación del pago**: llega por el webhook y, además, la página de «gracias» se lo pregunta a Stripe.
-  Lo que llegue primero genera las entradas y manda el email (nunca se duplican).
-- **Puerta**: verde = válida (queda registrada), naranja = ya usada (dice cuándo entró), rojo = no existe o
-  reembolsada. Si se escanea una por error, «Deshacer». También se puede teclear el código.
-- **Devoluciones**: desde el panel de Stripe. Un reembolso completo anula solo las entradas de ese pedido.
-- **Comisiones**: solo las de Stripe por cada pago. No hay cuota fija.
+- Cada persona entra en `control-acceso.html` con **su nombre** y la contraseña de la puerta (el nombre sale en el
+  cuadre de caja), elige la **instalación** y el modo **ENTRADA** o **SALIDA**.
+- **Entrada**: verde = puede entrar. Naranja = «Todavía no»: no ha pasado el tiempo mínimo desde su última entrada
+  (en cualquier instalación) y dice a qué hora podrá. Rojo = no existe, anulada (reembolsada) o número mal escrito.
+- **Salida** (opcional): escanear la salida o, si hay mucho lío, el botón grande **+1 SALIDA (sin escanear)**.
+  Solo sirve para contar la gente que hay dentro.
+- La **cámara se apaga sola** al minuto sin leer nada (toque para encenderla): ahorra mucha batería.
+- **Buscar persona** por nombre, email, teléfono o número, para quien no encuentra su entrada.
+- **Venta en puerta** (efectivo o datáfono propio, sin banco): número de entradas, email del comprador (obligatorio)
+  y forma de pago. Se le envían las entradas por email y **hay que escanearle el QR que le llega** para que entre.
+  Si no le llega, desde la misma pantalla se corrige el email y se reenvía.
+- **Sin conexión**: el móvil guarda la lista de entradas y, si se cae internet, sigue validando (el punto de arriba
+  a la derecha se pone rojo) y sube los escaneos al volver. La venta en puerta y la búsqueda sí necesitan internet.
 
-### Pendiente de la venta de entradas (acordado, sin hacer)
+### Gente dentro (aproximada)
 
-Se hará si el comité decide seguir adelante:
+Cada QR cuenta una vez, en la instalación donde entró por última vez. Volver a entrar o entrar en otra instalación
+cuenta como salida de la anterior. Las salidas (escaneadas o con el +1) restan. A la hora de cierre de cada
+instalación vuelve a 0. Se lleva con contadores (`entradas_aforo`) para no leer todos los escaneos en cada consulta.
 
-1. **Contraseña solo para la puerta**: una segunda contraseña que únicamente abre el escáner.
-2. **Entrada general** válida todos los días; desaparece la distinción normal/abono.
-3. **Tiempo mínimo entre entradas** configurable en el panel (por defecto 20 min). Pasado ese tiempo puede volver a entrar.
-4. **Modo Entrada / Salida** en el escáner. La salida es opcional: solo sirve para contar la gente que hay dentro.
-5. **Modo sin conexión**: el escáner valida aunque se caiga internet y se sincroniza al volver.
-6. **Ahorro de batería**: la cámara del escáner se apaga sola si no se usa.
-7. **Que las entradas lleguen sí o sí**:
-   - botones «Guardar en mi móvil» y «Enviarme las entradas por WhatsApp» (enlace `wa.me`, gratis);
-   - revisar SPF/DKIM/DMARC de `turiacup.com` en Resend;
-   - página «¿No te han llegado tus entradas?» que reenvía el enlace al email.
-8. **Buscar en la puerta** por nombre, email o teléfono y validar desde ahí.
-9. **Código numérico para teclear** si falla la cámara: 9 dígitos con el último de control (p. ej. `482 913 057`),
-   impreso bajo el QR y válido igual que el QR.
-10. **Número de rifa** por entrada, correlativo y corto (p. ej. `Nº 0427`), distinto del código de acceso (el de
-    acceso es secreto; el de rifa se puede decir en voz alta). Botón «Sortear» en el panel.
+### Invitaciones, rifa y devoluciones
 
-11. **Invitaciones gratuitas** generadas desde el panel (patrocinadores, árbitros, familias), con QR y sin pago.
-12. **Venta en la puerta** sin acuerdo con el banco: cartel con QR a la web de compra (pago con Stripe en el móvil
-    del asistente) y, para efectivo o datáfono propio, botón «Venta en puerta» en el escáner: el personal pone
-    cuántas entradas y el email del comprador (nombre y teléfono opcionales), marca efectivo o tarjeta, y el
-    sistema crea el pedido ya pagado y envía las entradas por email como una compra normal («Vender y enviar»).
-    NO se marcan como usadas: el comprador tiene que enseñar el QR que le ha llegado y se escanea como cualquier
-    otra entrada (así se comprueba en el momento que el email llega y funciona). El email es obligatorio. Si no
-    llega, desde la misma pantalla se corrige el email y se reenvía. Cuadre de caja por puesto y por persona
-    de la puerta en el panel.
-13. **Gráfica de entradas por hora** en el panel.
-14. **Gente en cada instalación en cada momento**: cada móvil de puerta se asigna a una instalación; el panel muestra
-    cuántas personas hay en cada una. Son tres y la entrada general vale para todas:
-    - Campo Municipal de Beniferri
-    - Instalaciones Cracks
-    - Resort Mas Camarena
+- **Invitaciones**: panel → Entradas → Invitaciones. Entradas gratis con QR; con email se envían, sin email te da
+  el enlace para mandarlo tú.
+- **Rifa**: «Sortear» elige un número al azar entre las entradas válidas (por defecto solo las que han entrado hoy,
+  sin invitaciones). Quien ya ha salido no repite. «No se presentó» deja volver a sortear ese premio.
+- **Devoluciones** de compras por la web: desde el panel de Stripe. Un reembolso completo anula solas las entradas.
 
-    Horas de cierre (para la puesta a cero): pendientes; se podrán cambiar desde el panel.
-15. **Salidas sin escanear**:
-    - entrar en otra instalación o volver a entrar cuenta como salida de la anterior;
-    - puesta a cero automática a la hora de cierre de cada instalación;
-    - modo «Contador de salidas»: botón grande +1 por persona que sale, sin escanear QR.
+### Copia de pruebas (pago simulado)
 
-Descartado: Apple Wallet / Google Wallet (no se abrirán cuentas de desarrollador), aforo máximo, códigos de
-descuento y exportar a Excel (de momento).
+Con la variable `PAGO_SIMULADO = "1"` la compra no pasa por Stripe: sale una pantalla «Pago simulado» con un botón
+que da el pedido por pagado. Es para una copia de la web con su propia base de datos, para que la organización
+pruebe todo sin pagar. **Nunca** en la web real.
 
 ## Próximos pasos (fuera del alcance actual)
 

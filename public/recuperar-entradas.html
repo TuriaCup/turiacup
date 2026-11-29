@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Recuperar entradas — Turia Cup</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="/img/brand/badge-black.png">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/entradas.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a href="/index.html" class="logo"><img src="/img/brand/logo-lockup-black.png" alt="Turia Cup Valencia"></a>
+  </div>
+</header>
+
+<section class="section">
+  <div class="container entradas-wrap">
+    <h1 class="entradas-titulo">¿No te han llegado tus entradas?</h1>
+    <p class="section-lead">Escribe el email con el que las compraste y te las volvemos a enviar.
+      Antes, mira en la carpeta de spam o correo no deseado.</p>
+    <form class="form recuperar-box" id="recuperarForm" novalidate>
+      <div class="form-row form-row-full">
+        <label for="email">Email de la compra</label>
+        <input type="email" id="email" name="email" required maxlength="180" autocomplete="email">
+      </div>
+      <div class="form-row form-hidden" aria-hidden="true">
+        <label for="website">No rellenar</label>
+        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+      <div class="form-row form-row-full">
+        <button type="submit" class="btn btn-primary" id="enviarBtn">Volver a enviármelas</button>
+      </div>
+      <div class="form-feedback" id="feedback" role="status" aria-live="polite"></div>
+    </form>
+    <p class="enlace-recuperar">Si sigue sin llegarte, escríbenos a <a href="mailto:info@turiacup.com">info@turiacup.com</a>
+      o acércate a la puerta: allí te encuentran por tu nombre o email.</p>
+  </div>
+</section>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; <span id="year"></span> Turia Cup. Todos los derechos reservados.</p>
+    <p><a href="mailto:info@turiacup.com">info@turiacup.com</a></p>
+  </div>
+</footer>
+
+<script src="/js/utils.js"></script>
+<script>
+document.getElementById('year').textContent = new Date().getFullYear();
+document.getElementById('recuperarForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const fb = document.getElementById('feedback');
+  const btn = document.getElementById('enviarBtn');
+  fb.textContent = '';
+  fb.className = 'form-feedback';
+  if (!form.checkValidity()) { form.reportValidity(); return; }
+  btn.disabled = true;
+  try {
+    await fetchJson('/api/entradas/recuperar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: form.email.value, website: form.website.value }),
+    });
+    fb.textContent = 'Hecho. Si hay entradas compradas con ese email, te llegarán en unos minutos.';
+    fb.classList.add('success');
+  } catch (err) {
+    fb.textContent = err.message;
+    fb.classList.add('error');
+  }
+  btn.disabled = false;
+});
+</script>
+</body>
+</html>

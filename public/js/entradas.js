@@ -39,7 +39,7 @@ function pintar() {
       ${tipos.map((t) => `
         <div class="tipo-entrada ${t.agotado ? 'agotado' : ''}">
           <div class="tipo-info">
-            <h3>${escapeHtml(t.nombre)}${t.abono ? ' <span class="etiqueta-abono">Abono</span>' : ''}</h3>
+            <h3>${escapeHtml(t.nombre)}</h3>
             ${t.descripcion ? `<p>${escapeHtml(t.descripcion)}</p>` : ''}
             ${t.agotado ? '<p class="quedan">Agotada</p>' : (t.quedan != null ? `<p class="quedan">¡Quedan ${t.quedan}!</p>` : '')}
           </div>
@@ -76,7 +76,8 @@ function pintar() {
       </div>
       <p class="form-row-full condiciones">
         El pago se hace en la pasarela segura de Stripe (tarjeta, Apple Pay o Google Pay).
-        Cada entrada lleva un QR que solo vale para un acceso. Para cualquier incidencia o devolución,
+        Cada entrada es para una persona y vale para las tres instalaciones y todos los días del torneo.
+        Al terminar verás tus entradas en pantalla y te llegarán por email (mira también en spam). Para cualquier incidencia o devolución,
         escríbenos a <a href="mailto:info@turiacup.com">info@turiacup.com</a>.
       </p>
       <div class="form-row form-row-full">

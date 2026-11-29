@@ -113,3 +113,49 @@ export async function setAviso(env, aviso) {
   ).bind(KEY_AVISO, JSON.stringify(valor)).run();
   return valor;
 }
+
+// --- Ajustes de la puerta (venta de entradas) ---
+// `puerta_minutos`: tiempo mínimo entre dos entradas de la misma entrada. `instalaciones`: JSON con
+// [{ id, nombre, cierre: 'HH:MM' | '' }]; a la hora de cierre el contador de gente dentro vuelve a cero.
+
+export const INSTALACIONES_POR_DEFECTO = [
+  { id: 'beniferri', nombre: 'Campo Municipal de Beniferri', cierre: '' },
+  { id: 'cracks', nombre: 'Instalaciones Cracks', cierre: '' },
+  { id: 'camarena', nombre: 'Resort Mas Camarena', cierre: '' },
+];
+export const MINUTOS_POR_DEFECTO = 20;
+
+async function leerTexto(env, key) {
+  try {
+    const row = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
+    return row ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function guardarTexto(env, key, valor) {
+  await ensureSettingsTable(env);
+  await env.DB.prepare(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+  ).bind(key, valor).run();
+}
+
+export async function getAjustesPuerta(env) {
+  const minutosTxt = await leerTexto(env, 'puerta_minutos');
+  const minutos = minutosTxt === null ? MINUTOS_POR_DEFECTO : Number(minutosTxt);
+  let instalaciones = INSTALACIONES_POR_DEFECTO;
+  try {
+    const guardadas = JSON.parse(await leerTexto(env, 'instalaciones'));
+    if (Array.isArray(guardadas) && guardadas.length) instalaciones = guardadas;
+  } catch {
+    // sin ajuste: las de por defecto
+  }
+  return { minutos: Number.isFinite(minutos) && minutos >= 0 ? minutos : MINUTOS_POR_DEFECTO, instalaciones };
+}
+
+export async function setAjustesPuerta(env, { minutos, instalaciones }) {
+  if (minutos !== undefined) await guardarTexto(env, 'puerta_minutos', String(minutos));
+  if (instalaciones !== undefined) await guardarTexto(env, 'instalaciones', JSON.stringify(instalaciones));
+}

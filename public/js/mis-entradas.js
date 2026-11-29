@@ -63,18 +63,27 @@ async function cargar() {
   }
 
   const reembolsado = pedido.estado === 'reembolsado';
+  const invitacion = pedido.metodo === 'invitacion';
+  const validas = pedido.entradas.filter((e) => !e.anulada);
   contenido.innerHTML = `
     <div class="pedido-cabecera">
-      <h1 class="entradas-titulo">${reembolsado ? 'Pedido reembolsado' : '¡Tus entradas!'}</h1>
+      <h1 class="entradas-titulo">${reembolsado ? 'Pedido reembolsado' : invitacion ? '¡Tu invitación!' : '¡Tus entradas!'}</h1>
       <p>${reembolsado
         ? 'Este pedido se ha reembolsado y sus entradas ya no son válidas.'
-        : `Gracias, ${escapeHtml(pedido.nombre)}. Te hemos enviado este enlace a <strong>${escapeHtml(pedido.email)}</strong>.
-           Enseña cada QR en la puerta (desde el móvil o impreso). Cada uno es para una persona.`}</p>
+        : `${escapeHtml(pedido.nombre)}, enseña cada QR en la puerta (desde el móvil o impreso). Cada uno es para una persona
+           y vale para las tres instalaciones y todos los días del torneo. Puedes salir y volver a entrar.`}</p>
       <p class="pedido-resumen">
         ${pedido.lineas.map((l) => `${l.cantidad} × ${escapeHtml(l.nombre)}`).join(' · ')}
-        · Total ${euros(pedido.total_cents)} · Ref. ${escapeHtml(pedido.referencia)}
+        ${pedido.total_cents ? `· Total ${euros(pedido.total_cents)}` : ''} · Ref. ${escapeHtml(pedido.referencia)}
       </p>
-      ${reembolsado ? '' : '<button class="btn btn-ghost no-print" id="imprimirBtn">Imprimir o guardar en PDF</button>'}
+      ${reembolsado ? '' : `
+        <div class="guardar-entradas no-print">
+          <button class="btn btn-primary" id="guardarBtn" type="button">📲 Guardar en el móvil</button>
+          <a class="btn btn-whatsapp" id="whatsappBtn" target="_blank" rel="noopener">Enviármelas por WhatsApp</a>
+          <button class="btn btn-ghost" id="imprimirBtn" type="button">Imprimir</button>
+        </div>
+        ${pedido.email ? `<p class="aviso-spam no-print">Te hemos enviado este enlace a <strong>${escapeHtml(pedido.email)}</strong>.
+          Si no lo ves, mira en la carpeta de spam o correo no deseado.</p>` : ''}`}
     </div>
     <div class="lista-entradas">
       ${pedido.entradas.map((e, i) => `
@@ -83,14 +92,87 @@ async function cargar() {
             <img src="/img/brand/logo-lockup-black.png" alt="Turia Cup">
             <span>${i + 1} / ${pedido.entradas.length}</span>
           </div>
-          <div class="ticket-tipo">${escapeHtml(e.tipo)}${e.abono ? ' · Abono' : ''}</div>
-          <div class="ticket-qr">${e.anulada ? '<div class="ticket-anulada">ANULADA</div>' : qrSvg(`TC-${e.codigo}`)}</div>
-          <div class="ticket-codigo">${escapeHtml(e.codigo.replace(/(.{5})/, '$1 '))}</div>
+          <div class="ticket-tipo">${escapeHtml(e.tipo)}</div>
+          <div class="ticket-qr">${e.anulada ? '<div class="ticket-anulada">ANULADA</div>' : qrSvg(`TC-${e.numero}`)}</div>
+          <div class="ticket-numero"><small>Nº de entrada</small>${escapeHtml(numeroBonito(e.numero))}</div>
+          ${e.rifa ? `<div class="ticket-rifa">Rifa Nº ${String(e.rifa).padStart(4, '0')}</div>` : ''}
         </div>`).join('')}
     </div>`;
 
-  const imprimir = document.getElementById('imprimirBtn');
-  if (imprimir) imprimir.addEventListener('click', () => window.print());
+  if (reembolsado) return;
+  const texto = `Mis entradas para la Turia Cup: ${location.origin}/entradas/${codigo}`;
+  document.getElementById('whatsappBtn').href = `https://wa.me/?text=${encodeURIComponent(texto)}`;
+  document.getElementById('imprimirBtn').addEventListener('click', () => window.print());
+  document.getElementById('guardarBtn').addEventListener('click', () => guardarImagen(validas, pedido));
+}
+
+function numeroBonito(n) {
+  return `${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`;
+}
+
+/** Una imagen PNG con todas las entradas, para la galería de fotos del móvil (se ve sin internet). */
+async function guardarImagen(entradas, pedido) {
+  const ancho = 600;
+  const alto = 760;
+  const lienzo = document.createElement('canvas');
+  lienzo.width = ancho;
+  lienzo.height = alto * entradas.length;
+  const c = lienzo.getContext('2d');
+  c.fillStyle = '#ffffff';
+  c.fillRect(0, 0, lienzo.width, lienzo.height);
+  entradas.forEach((e, i) => {
+    const y0 = i * alto;
+    c.fillStyle = '#ff7900';
+    c.fillRect(0, y0, ancho, 14);
+    c.fillStyle = '#241b12';
+    c.textAlign = 'center';
+    c.font = 'bold 34px Arial, sans-serif';
+    c.fillText('TURIA CUP', ancho / 2, y0 + 70);
+    c.font = '24px Arial, sans-serif';
+    c.fillText(`${e.tipo} · ${i + 1} / ${entradas.length}`, ancho / 2, y0 + 108);
+    const qr = qrcode(0, 'M');
+    qr.addData(`TC-${e.numero}`);
+    qr.make();
+    const n = qr.getModuleCount();
+    const lado = 420;
+    const celda = Math.floor(lado / (n + 4));
+    const x0 = (ancho - celda * n) / 2;
+    const yq = y0 + 140 + (lado - celda * n) / 2;
+    for (let r = 0; r < n; r++) {
+      for (let col = 0; col < n; col++) {
+        if (qr.isDark(r, col)) c.fillRect(x0 + col * celda, yq + r * celda, celda, celda);
+      }
+    }
+    c.font = 'bold 40px "Courier New", monospace';
+    c.fillText(numeroBonito(e.numero), ancho / 2, y0 + 620);
+    c.font = '22px Arial, sans-serif';
+    c.fillStyle = '#6b6058';
+    c.fillText(`Nº de entrada${e.rifa ? ` · Rifa Nº ${String(e.rifa).padStart(4, '0')}` : ''}`, ancho / 2, y0 + 656);
+    c.fillText(pedido.nombre, ancho / 2, y0 + 692);
+    c.strokeStyle = '#ece5df';
+    c.setLineDash([8, 8]);
+    if (i < entradas.length - 1) {
+      c.beginPath(); c.moveTo(20, y0 + alto - 2); c.lineTo(ancho - 20, y0 + alto - 2); c.stroke();
+    }
+  });
+  const blob = await new Promise((ok) => lienzo.toBlob(ok, 'image/png'));
+  const fichero = new File([blob], 'entradas-turia-cup.png', { type: 'image/png' });
+  // En el móvil, el menú de compartir deja «Guardar imagen» o mandarla por WhatsApp. Si no hay, se descarga.
+  if (navigator.canShare && navigator.canShare({ files: [fichero] })) {
+    try {
+      await navigator.share({ files: [fichero], title: 'Entradas Turia Cup' });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'entradas-turia-cup.png';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 cargar();

@@ -121,3 +121,67 @@ export async function handleMe(request, env) {
   const authenticated = await isAdminRequest(request, env);
   return jsonResponse({ authenticated });
 }
+
+// --- Sesión de la puerta (personal de control de accesos) ---
+// Contraseña propia (PUERTA_PASSWORD) que solo abre el escáner. La cookie lleva el nombre de quien está en la puerta,
+// para el cuadre de caja. La sesión de admin también vale para la puerta (como «Admin»).
+
+const PUERTA_COOKIE = 'puerta_session';
+const PUERTA_TTL_SECONDS = 60 * 60 * 18; // una jornada larga
+
+async function firmarDatos(datos, env) {
+  const payload = base64UrlEncode(new TextEncoder().encode(JSON.stringify(datos)));
+  return `${payload}.${await signPayload(`puerta:${payload}`, env.SESSION_SECRET)}`;
+}
+
+async function leerDatosFirmados(token, env) {
+  if (!token || !token.includes('.') || !env.SESSION_SECRET) return null;
+  const [payload, firma] = token.split('.');
+  const esperada = await signPayload(`puerta:${payload}`, env.SESSION_SECRET);
+  if (!timingSafeEqual(esperada, firma)) return null;
+  try {
+    const datos = JSON.parse(new TextDecoder().decode(base64UrlDecode(payload)));
+    return typeof datos.exp === 'number' && datos.exp > Math.floor(Date.now() / 1000) ? datos : null;
+  } catch {
+    return null;
+  }
+}
+
+function puertaCookieHeader(token, maxAge, secure) {
+  return `${PUERTA_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly;${secure ? ' Secure;' : ''} SameSite=Strict; Max-Age=${maxAge}`;
+}
+
+/** Quién está validando: { nombre, admin } o null si no hay sesión de puerta ni de admin. */
+export async function sesionPuerta(request, env) {
+  const datos = await leerDatosFirmados(getCookie(request, PUERTA_COOKIE), env);
+  if (datos) return { nombre: datos.nombre, admin: false };
+  if (await isAdminRequest(request, env)) return { nombre: 'Admin', admin: true };
+  return null;
+}
+
+export async function handlePuertaLogin(request, env) {
+  if (!env.PUERTA_PASSWORD || !env.SESSION_SECRET) {
+    return jsonResponse({ error: 'Falta configurar la contraseña de la puerta (PUERTA_PASSWORD).' }, 500);
+  }
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Solicitud inválida.' }, 400);
+  }
+  const nombre = clean(payload.nombre).slice(0, 40);
+  if (!nombre) return jsonResponse({ error: 'Escribe tu nombre.' }, 400);
+  if (!timingSafeEqual(clean(payload.password), env.PUERTA_PASSWORD)) {
+    return jsonResponse({ error: 'Contraseña incorrecta.' }, 401);
+  }
+  const token = await firmarDatos({ exp: Math.floor(Date.now() / 1000) + PUERTA_TTL_SECONDS, nombre }, env);
+  const res = jsonResponse({ ok: true, nombre });
+  res.headers.append('Set-Cookie', puertaCookieHeader(token, PUERTA_TTL_SECONDS, new URL(request.url).protocol === 'https:'));
+  return res;
+}
+
+export function handlePuertaLogout(request) {
+  const res = jsonResponse({ ok: true });
+  res.headers.append('Set-Cookie', puertaCookieHeader('', 0, new URL(request.url).protocol === 'https:'));
+  return res;
+}

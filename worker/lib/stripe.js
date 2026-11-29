@@ -7,12 +7,20 @@ function apiBase(env) {
   return env.STRIPE_API_BASE || 'https://api.stripe.com';
 }
 
+/**
+ * Pago simulado: SOLO para la copia de pruebas (`[env.pruebas]` en wrangler.toml, PAGO_SIMULADO = "1").
+ * En vez de ir a Stripe, la compra pasa por una pantalla propia con un botón «Pagar (simulado)».
+ */
+export function pagoSimulado(env) {
+  return env.PAGO_SIMULADO === '1';
+}
+
 export function stripeConfigurado(env) {
-  return Boolean(env.STRIPE_SECRET_KEY);
+  return pagoSimulado(env) || Boolean(env.STRIPE_SECRET_KEY);
 }
 
 export function stripeEnPruebas(env) {
-  return String(env.STRIPE_SECRET_KEY || '').startsWith('sk_test_');
+  return pagoSimulado(env) || String(env.STRIPE_SECRET_KEY || '').startsWith('sk_test_');
 }
 
 /** { a: { b: [ { c: 1 } ] } } → a[b][0][c]=1 (el formato que pide la API de Stripe). */

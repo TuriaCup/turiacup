@@ -2,8 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
-<title>Control de acceso — Turia Cup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+<title>Puerta — Turia Cup</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1c130a">
 <link rel="icon" type="image/png" href="/img/brand/badge-black.png">
@@ -13,37 +13,112 @@
 <body class="control-body">
 
 <div class="control-app">
-  <header class="control-top">
-    <strong>Control de acceso</strong>
-    <span id="contadorHoy"></span>
-  </header>
+  <!-- Acceso del personal de puerta -->
+  <section id="vLogin" class="control-panel" hidden>
+    <h1 class="control-h1">Control de acceso</h1>
+    <form id="loginForm" class="control-form">
+      <label for="loginNombre">Tu nombre</label>
+      <input type="text" id="loginNombre" maxlength="40" autocomplete="name" required>
+      <label for="loginPass">Contraseña de la puerta</label>
+      <input type="password" id="loginPass" autocomplete="current-password" required>
+      <button class="btn btn-primary control-btn" type="submit">Entrar</button>
+      <p class="control-error" id="loginError"></p>
+    </form>
+  </section>
 
-  <div id="sinSesion" class="control-mensaje" hidden>
-    <p>Para validar entradas tienes que entrar primero en el panel de administración con la contraseña.</p>
-    <a class="btn btn-primary" href="/admin.html">Ir al panel</a>
-  </div>
+  <!-- Escáner -->
+  <section id="vEscaner" hidden>
+    <header class="control-top">
+      <select id="instalacion" aria-label="Instalación"></select>
+      <span class="control-red" id="estadoRed" title="Conexión">●</span>
+    </header>
+    <div class="control-sub">
+      <span id="quien"></span>
+      <span>Dentro ahora: <strong id="dentroAhora">–</strong></span>
+    </div>
 
-  <div id="escaner" hidden>
-    <div class="control-video">
+    <div class="control-modo" role="group" aria-label="Modo">
+      <button type="button" id="modoEntrada" class="m-entrada" aria-pressed="true">ENTRADA</button>
+      <button type="button" id="modoSalida" class="m-salida" aria-pressed="false">SALIDA</button>
+    </div>
+
+    <div class="control-video" id="cajaVideo">
       <video id="video" playsinline muted></video>
       <div class="control-marco"></div>
-      <p class="control-camara-aviso" id="camaraAviso">Pulsa «Activar cámara» para empezar a escanear.</p>
+      <button type="button" class="control-camara-off" id="camaraOff">📷<br>Toca para encender la cámara</button>
     </div>
-    <button class="btn btn-primary control-btn" id="camaraBtn">Activar cámara</button>
+
+    <button type="button" class="control-contador" id="contadorSalida" hidden>+1 SALIDA (sin escanear)</button>
+    <button type="button" class="control-deshacer-contador" id="contadorMenos" hidden>Me he equivocado (−1)</button>
 
     <form class="control-manual" id="manualForm">
-      <input type="text" id="manualCodigo" placeholder="O escribe el código de la entrada" autocomplete="off" autocapitalize="characters">
+      <input type="text" id="manualCodigo" inputmode="numeric" placeholder="Número de 9 cifras" autocomplete="off" maxlength="13">
       <button class="btn btn-ghost" type="submit">Validar</button>
     </form>
-  </div>
 
-  <div id="resultado" class="control-resultado" hidden>
-    <div class="resultado-icono" id="resIcono"></div>
-    <div class="resultado-titulo" id="resTitulo"></div>
-    <div class="resultado-detalle" id="resDetalle"></div>
-    <button class="btn control-btn resultado-seguir" id="seguirBtn">Siguiente</button>
-    <button class="resultado-deshacer" id="deshacerBtn" hidden>Deshacer esta entrada (escaneada por error)</button>
-  </div>
+    <div class="control-acciones">
+      <button type="button" class="control-accion" id="abrirBuscar">🔍 Buscar persona</button>
+      <button type="button" class="control-accion" id="abrirVenta">💶 Venta en puerta</button>
+    </div>
+    <p class="control-pie" id="pie"></p>
+    <button type="button" class="control-salir" id="salirBtn">Cerrar sesión</button>
+  </section>
+
+  <!-- Buscar persona -->
+  <section id="vBuscar" class="control-panel" hidden>
+    <div class="control-cabecera"><h2>Buscar persona</h2><button type="button" class="control-cerrar" data-volver>✕</button></div>
+    <form id="buscarForm" class="control-form">
+      <input type="search" id="buscarTexto" placeholder="Nombre, email, teléfono o número" autocomplete="off">
+      <button class="btn btn-primary control-btn" type="submit">Buscar</button>
+    </form>
+    <p class="control-error" id="buscarError"></p>
+    <div id="buscarResultados" class="control-lista"></div>
+  </section>
+
+  <!-- Venta en puerta -->
+  <section id="vVenta" class="control-panel" hidden>
+    <div class="control-cabecera"><h2>Venta en puerta</h2><button type="button" class="control-cerrar" data-volver>✕</button></div>
+    <form id="ventaForm" class="control-form">
+      <div id="ventaTipos"></div>
+      <div class="control-total">Total a cobrar <strong id="ventaTotal">0,00 €</strong></div>
+      <label for="ventaEmail">Email del comprador *</label>
+      <input type="email" id="ventaEmail" inputmode="email" autocomplete="off" autocapitalize="none" required>
+      <p class="control-email-grande" id="ventaEmailGrande"></p>
+      <label for="ventaNombre">Nombre (opcional)</label>
+      <input type="text" id="ventaNombre" maxlength="120" autocomplete="off">
+      <label for="ventaTelefono">Teléfono (opcional)</label>
+      <input type="tel" id="ventaTelefono" maxlength="30" autocomplete="off">
+      <div class="control-metodo" role="group" aria-label="Forma de pago">
+        <button type="button" data-metodo="efectivo" aria-pressed="true">Efectivo</button>
+        <button type="button" data-metodo="tarjeta" aria-pressed="false">Tarjeta</button>
+      </div>
+      <button class="btn btn-primary control-btn" type="submit" id="ventaBtn">Cobrar y enviar entradas</button>
+      <p class="control-error" id="ventaError"></p>
+    </form>
+    <div id="ventaHecha" hidden>
+      <div class="control-ok-caja">
+        <strong>✅ Venta registrada</strong>
+        <p id="ventaResumen"></p>
+        <p>Pide al comprador que abra el email y <strong>escanea su QR</strong> para que entre.</p>
+      </div>
+      <form id="corregirForm" class="control-form">
+        <label for="corregirEmail">¿No le llega? Corrige el email y reenvía</label>
+        <input type="email" id="corregirEmail" inputmode="email" autocapitalize="none" autocomplete="off">
+        <button class="btn btn-ghost control-btn" type="submit">Reenviar</button>
+        <p class="control-error" id="corregirMsg"></p>
+      </form>
+      <button type="button" class="btn btn-primary control-btn" id="nuevaVenta">Nueva venta</button>
+      <button type="button" class="btn btn-ghost control-btn" data-volver>Volver al escáner</button>
+    </div>
+  </section>
+</div>
+
+<div id="resultado" class="control-resultado" hidden>
+  <div class="resultado-icono" id="resIcono"></div>
+  <div class="resultado-titulo" id="resTitulo"></div>
+  <div class="resultado-detalle" id="resDetalle"></div>
+  <button class="btn control-btn resultado-seguir" id="seguirBtn">Siguiente</button>
+  <button class="resultado-deshacer" id="deshacerBtn" hidden>Deshacer (escaneada por error)</button>
 </div>
 
 <canvas id="lienzo" hidden></canvas>
