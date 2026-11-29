@@ -288,7 +288,12 @@ Se hará si el comité decide seguir adelante:
     de la puerta en el panel.
 13. **Gráfica de entradas por hora** en el panel.
 14. **Gente en cada instalación en cada momento**: cada móvil de puerta se asigna a una instalación; el panel muestra
-    cuántas personas hay en cada una.
+    cuántas personas hay en cada una. Son tres y la entrada general vale para todas:
+    - Campo Municipal de Beniferri
+    - Instalaciones Cracks
+    - Resort Mas Camarena
+
+    Horas de cierre (para la puesta a cero): pendientes; se podrán cambiar desde el panel.
 15. **Salidas sin escanear**:
     - entrar en otra instalación o volver a entrar cuenta como salida de la anterior;
     - puesta a cero automática a la hora de cierre de cada instalación;
