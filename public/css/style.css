@@ -182,6 +182,15 @@ h3 { font-size: 1.05rem; color: var(--blue-900); }
   background: rgba(255, 255, 255, .12);
   border-color: var(--white);
 }
+.btn-resultados {
+  margin-top: 18px;
+  background: var(--white);
+  color: var(--blue-900);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+  max-width: 100%;
+}
+.btn-resultados:hover { background: #fff3e0; }
+.btn-resultados span { color: var(--blue-500); margin-left: 4px; }
 
 /* Info grid */
 .info-grid {
@@ -349,8 +358,11 @@ h3 { font-size: 1.05rem; color: var(--blue-900); }
 }
 .footer-inner a { color: var(--white); }
 
-/* Mobile nav */
+/* Mobile nav. En el móvil, «Clasificación y equipos» se cambia por la app del torneo (/app). */
+.main-nav .nav-solo-movil { display: none; }
 @media (max-width: 800px) {
+  .main-nav .nav-solo-movil { display: block; }
+  .main-nav .nav-solo-ordenador { display: none; }
   .nav-toggle { display: flex; }
   .main-nav {
     position: absolute;

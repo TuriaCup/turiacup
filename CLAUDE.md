@@ -42,6 +42,10 @@ Base de datos: **Cloudflare D1** (`turiacup-db`, binding `DB`). Email: Resend.
 - `public/` — sitio estático servido tal cual: `index.html` (landing), `torneo.html`,
   `equipo.html`, `jugador.html`, `admin.html`, más `css/`, `js/`, `img/` y
   `plantillas/plantilla-modelo.xlsx`.
+- `public/app.html` + `js/app.js` + `css/app.css` — la **app del torneo** (`/app`): una sola página con cinco
+  pestañas abajo (Inicio, Partidos, Grupos, En directo, Más; Equipos se abre desde Más) y fichas de equipo/partido/jugador encima. Usa las
+  mismas APIs públicas que el resto. `manifest.webmanifest` + `img/app/` la hacen instalable («Añadir a pantalla
+  de inicio»). No hay service worker a propósito: así nunca enseña resultados viejos.
 
 ## Ejecutar y desplegar
 
@@ -69,7 +73,8 @@ Worker, nunca en `wrangler.toml`; en local van en `.dev.vars` (ignorado por git)
     `group_name` o `round_name`, equipos, marcador, `played`, `scheduled_at`, `venue`).
   - **`goals`**: goles de un jugador en un partido (`count` = cuántos).
 - `schema_ajustes.sql` — tabla **`settings`** (`key`/`value`): `torneo_publico` (`'0'` = modo interno,
-  `'1'` = publicado) y `subidas_abiertas` (`'0'` = plazo cerrado para los clubes).
+  `'1'` = publicado) y `subidas_abiertas` (`'0'` = plazo cerrado para los clubes). Además, la clave `aviso`
+  guarda el banner de la app como JSON (`{ texto, tipo: 'info'|'urgente', publicado_at }`); sin fila = sin aviso.
 - `schema_compartidos.sql` — **`compartidos`** (`codigo`, `titulo`, `html`): páginas que solo se ven con el
   enlace `/c/<codigo>` (propuestas de calendario para el comité). Las sirve `worker/routes/compartidos.js`.
 - `schema_entradas.sql` — `entradas_tipos`, `entradas_pedidos` (`codigo` = secreto del enlace
@@ -168,3 +173,45 @@ Los dos ficheros son idempotentes (`CREATE TABLE IF NOT EXISTS`) y se aplican a 
 - **El control de acceso usa la sesión de admin**: quien escanea en la puerta necesita la contraseña del panel.
 - **`public/js/vendor/`** son librerías copiadas tal cual (`qrcode.js` MIT para pintar QR, `jsQR.js` Apache-2.0
   para leerlos con la cámara). No las edites.
+- **La app navega por el hash** (`#partidos`, `#equipo/12`, `#partido/34`, `#final/plata`) y reutiliza las tablas
+  y el cuadro de `utils.js`, que enlazan a `equipo.html?id=…`: `app.js` intercepta esos clics y los convierte en
+  fichas. Si cambias el formato de esos enlaces en `utils.js`, revisa el `match` del listener de `app.js`.
+- **«Mi equipo» no tiene cuentas**: se guarda en `localStorage` (`tc-fav`, `tc-cat`) del móvil. Descartado a
+  propósito el inicio de sesión. `/app?categoria=U10` abre esa categoría.
+- **`clasificacionPorPosicionesHtml` y `fasePorPosicion` viven en `utils.js`** (las usan `torneo.html` y la app).
+  La regla de qué puesto va a Oro/Plata/Bronce está ahí, en un solo sitio.
+- **Aviso de la organización** (panel → Avisos): `PUT /api/admin/aviso` lo publica (texto vacío lo quita) y
+  `GET /api/aviso` lo sirve a la app, que lo consulta cada 30 s. Respeta el modo interno como las demás rutas
+  públicas. Quien lo cierra en el móvil no lo vuelve a ver hasta que se publica otro (se compara `publicado_at`),
+  así que corregir una errata también lo vuelve a enseñar a todos.
+- **Móvil = app, ordenador = páginas de siempre**: `public/js/redireccion.js` (en el `<head>` de `torneo`, `equipo`,
+  `partido`, `jugador`, `cuadro` y `app`, justo DESPUÉS del meta viewport) manda los móviles (≤ 800 px o pantalla
+  con lado corto ≤ 600 px) a la ficha equivalente de `/app#…` y los ordenadores de `/app` a la página clásica. La app
+  instalada nunca se redirige. El menú hace lo mismo con CSS: `.nav-solo-ordenador` («Clasificación y equipos») y
+  `.nav-solo-movil` («App del torneo»). Si añades una página del torneo, añade también su equivalencia ahí.
+- **«Atrás» en la app**: cada paso se numera en `history.state.paso`. Con el paso 0, la flecha vuelve a la página de la
+  web de la que se vino (o a `/`). Si reescribes la URL con `history.replaceState`, pasa `history.state` para no
+  perder la numeración.
+- **Todo lo que se nombra se puede pulsar**: en la app, grupo, categoría, fase, campo, jugador y equipo son enlaces.
+  Las rutas admiten la categoría al final (`#grupos/C/U11`, `#final/oro/U10`, `#inicio//U12`) y, si es otra, la app
+  cambia de categoría sola; `#sedes/<campo>` abre el mapa con ese campo marcado. Tras aplicar el grupo o el campo
+  del hash, se quita del hash (`replaceState`) para que el refresco automático no deshaga lo que elija el usuario.
+- **Plan gratuito de Cloudflare (100.000 peticiones al Worker y 5 M de filas leídas de D1 al día)**. Se esperan
+  1.500-2.000 visitas, así que:
+  - la app pide todo en UNA petición, `GET /api/app?categoria=` (equipos + partidos + clasificación + aviso), y la
+    pestaña En directo usa `GET /api/directo` (partidos sin terminar de todas las categorías);
+  - refresca cada 30 s solo con partidos en juego y cada 2 min si no; además, al cambiar de pantalla vuelve a pedir
+    los datos si tienen más de 20 s (`FRESCO_MS`), al volver a la app (visibilitychange/pageshow/focus) y al pulsar
+    la pestaña en la que ya se está. Las peticiones de la app van con `cache: 'no-store'` (`pedir` en `app.js`);
+  - `conCache` (`worker/index.js`) guarda 15 s en la caché del borde las respuestas públicas publicadas, así que
+    D1 se lee unas pocas veces por minuto aunque haya cientos de móviles. El admin (cookie válida) se la salta.
+    Consecuencia: tras cambiar algo, el público puede tardar hasta 15 s en verlo (y hasta 15 s en dejar de ver el
+    torneo al volver a modo interno). Los ficheros de `public/` no cuentan como peticiones.
+- **En directo** junta los partidos en juego de las cuatro categorías. En la fase
+  final, la etiqueta del partido incluye la copa («Copa Oro · Semifinal · 2»), también en `matchCardHtml` de `utils.js`.
+- **Cómo llegar**: las instalaciones están en `SEDES_TORNEO` (`public/js/miniplano.js`): nombre, `destino` (lo que se
+  busca en Google Maps para la ruta), texto de la entrada y mapa 3D (`imagen` = versión ligera de 1600 px para el
+  móvil, `imagenGrande` = original, que se abre con «Ampliar»). Los originales vienen de la rama `mapas-instalaciones`
+  (que es una versión antigua de la web: no se debe fusionar, solo se copiaron las imágenes). Se muestran siempre todas, primero las de la
+  categoría elegida. Un campo se asigna a su instalación por palabra clave (`detectar`: «camarena»/«resort», «cracks»,
+  «beniferri»).
