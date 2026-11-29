@@ -277,7 +277,20 @@ Se hará si el comité decide seguir adelante:
 10. **Número de rifa** por entrada, correlativo y corto (p. ej. `Nº 0427`), distinto del código de acceso (el de
     acceso es secreto; el de rifa se puede decir en voz alta). Botón «Sortear» en el panel.
 
-Descartado: Apple Wallet / Google Wallet (no se abrirán cuentas de desarrollador).
+11. **Invitaciones gratuitas** generadas desde el panel (patrocinadores, árbitros, familias), con QR y sin pago.
+12. **Venta en la puerta** sin acuerdo con el banco: cartel con QR a la web de compra (pago con Stripe en el móvil
+    del asistente) y, para efectivo o datáfono propio, botón «Venta en puerta» en el escáner que registra la venta
+    y da acceso. Cuadre de caja por puesto en el panel.
+13. **Gráfica de entradas por hora** en el panel.
+14. **Gente en cada instalación en cada momento**: cada móvil de puerta se asigna a una instalación; el panel muestra
+    cuántas personas hay en cada una.
+15. **Salidas sin escanear**:
+    - entrar en otra instalación o volver a entrar cuenta como salida de la anterior;
+    - puesta a cero automática a la hora de cierre de cada instalación;
+    - modo «Contador de salidas»: botón grande +1 por persona que sale, sin escanear QR.
+
+Descartado: Apple Wallet / Google Wallet (no se abrirán cuentas de desarrollador), aforo máximo, códigos de
+descuento y exportar a Excel (de momento).
 
 ## Próximos pasos (fuera del alcance actual)
 
