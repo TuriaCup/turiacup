@@ -257,6 +257,25 @@ con el móvil desde `/control-acceso.html` (hay que haber entrado antes en el pa
 - **Devoluciones**: desde el panel de Stripe. Un reembolso completo anula solo las entradas de ese pedido.
 - **Comisiones**: solo las de Stripe por cada pago. No hay cuota fija.
 
+### Pendiente de la venta de entradas (acordado, sin hacer)
+
+Se hará si el comité decide seguir adelante:
+
+1. **Contraseña solo para la puerta**: una segunda contraseña que únicamente abre el escáner.
+2. **Entrada general** válida todos los días; desaparece la distinción normal/abono.
+3. **Tiempo mínimo entre entradas** configurable en el panel (por defecto 20 min). Pasado ese tiempo puede volver a entrar.
+4. **Modo Entrada / Salida** en el escáner. La salida es opcional: solo sirve para contar la gente que hay dentro.
+5. **Modo sin conexión**: el escáner valida aunque se caiga internet y se sincroniza al volver.
+6. **Ahorro de batería**: la cámara del escáner se apaga sola si no se usa.
+7. **Que las entradas lleguen sí o sí**:
+   - botones «Guardar en mi móvil» y «Enviarme las entradas por WhatsApp» (enlace `wa.me`, gratis);
+   - revisar SPF/DKIM/DMARC de `turiacup.com` en Resend;
+   - página «¿No te han llegado tus entradas?» que reenvía el enlace al email.
+8. **Buscar en la puerta** por nombre, email o teléfono y validar desde ahí.
+9. **Añadir a Apple Wallet / Google Wallet** (requiere cuentas de desarrollador de Apple y Google).
+10. **Código numérico para teclear** si falla la cámara: 9 dígitos con el último de control (p. ej. `482 913 057`),
+    impreso bajo el QR y válido igual que el QR.
+
 ## Próximos pasos (fuera del alcance actual)
 
 - Cruces concretos de la fase final (semifinales/final de Oro, Plata y Bronce) — el modelo de datos ya soporta las 3 secciones, falta definir el formato exacto
