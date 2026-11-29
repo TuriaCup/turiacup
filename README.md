@@ -272,9 +272,12 @@ Se hará si el comité decide seguir adelante:
    - revisar SPF/DKIM/DMARC de `turiacup.com` en Resend;
    - página «¿No te han llegado tus entradas?» que reenvía el enlace al email.
 8. **Buscar en la puerta** por nombre, email o teléfono y validar desde ahí.
-9. **Añadir a Apple Wallet / Google Wallet** (requiere cuentas de desarrollador de Apple y Google).
-10. **Código numérico para teclear** si falla la cámara: 9 dígitos con el último de control (p. ej. `482 913 057`),
-    impreso bajo el QR y válido igual que el QR.
+9. **Código numérico para teclear** si falla la cámara: 9 dígitos con el último de control (p. ej. `482 913 057`),
+   impreso bajo el QR y válido igual que el QR.
+10. **Número de rifa** por entrada, correlativo y corto (p. ej. `Nº 0427`), distinto del código de acceso (el de
+    acceso es secreto; el de rifa se puede decir en voz alta). Botón «Sortear» en el panel.
+
+Descartado: Apple Wallet / Google Wallet (no se abrirán cuentas de desarrollador).
 
 ## Próximos pasos (fuera del alcance actual)
 
