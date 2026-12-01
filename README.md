@@ -255,6 +255,10 @@ El estado se guarda en la tabla `settings` de D1 (`torneo_publico` = `0` o `1`),
   (en cualquier instalación) y dice a qué hora podrá. Rojo = no existe, anulada (reembolsada) o número mal escrito.
 - **Salida** (opcional): escanear la salida o, si hay mucho lío, el botón grande **+1 SALIDA (sin escanear)**.
   Solo sirve para contar la gente que hay dentro.
+- **Lectura seguida**: la cámara no se cierra entre una entrada y otra. El resultado sale en una franja de color
+  debajo de la imagen (verde «OK · Puede entrar», naranja «Todavía no · a las 11:42», rojo si no vale) y en una lista
+  con las últimas 6 lecturas. El mismo QR delante de la cámara no se vuelve a leer en 10 segundos. «Deshacer» en la
+  franja anula la última lectura si fue por error.
 - La **cámara se apaga sola** al minuto sin leer nada (toque para encenderla): ahorra mucha batería.
 - **Buscar persona** por nombre, email, teléfono o número, para quien no encuentra su entrada.
 - **Venta en puerta** (efectivo o datáfono propio, sin banco): número de entradas, email del comprador (obligatorio)

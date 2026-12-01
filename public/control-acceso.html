@@ -48,6 +48,17 @@
       <button type="button" class="control-camara-off" id="camaraOff">📷<br>Toca para encender la cámara</button>
     </div>
 
+    <!-- Resultado de la última lectura: la cámara sigue leyendo, no hay que tocar nada entre una y otra -->
+    <div id="ultimo" class="control-ultimo" hidden aria-live="assertive">
+      <div class="ultimo-icono" id="resIcono"></div>
+      <div class="ultimo-texto">
+        <div class="ultimo-titulo" id="resTitulo"></div>
+        <div class="ultimo-detalle" id="resDetalle"></div>
+      </div>
+      <button type="button" class="ultimo-deshacer" id="deshacerBtn" hidden>Deshacer</button>
+    </div>
+    <ol id="historial" class="control-historial" aria-label="Últimas lecturas"></ol>
+
     <button type="button" class="control-contador" id="contadorSalida" hidden>+1 SALIDA (sin escanear)</button>
     <button type="button" class="control-deshacer-contador" id="contadorMenos" hidden>Me he equivocado (−1)</button>
 
@@ -111,14 +122,6 @@
       <button type="button" class="btn btn-ghost control-btn" data-volver>Volver al escáner</button>
     </div>
   </section>
-</div>
-
-<div id="resultado" class="control-resultado" hidden>
-  <div class="resultado-icono" id="resIcono"></div>
-  <div class="resultado-titulo" id="resTitulo"></div>
-  <div class="resultado-detalle" id="resDetalle"></div>
-  <button class="btn control-btn resultado-seguir" id="seguirBtn">Siguiente</button>
-  <button class="resultado-deshacer" id="deshacerBtn" hidden>Deshacer (escaneada por error)</button>
 </div>
 
 <canvas id="lienzo" hidden></canvas>

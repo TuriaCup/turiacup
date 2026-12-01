@@ -21,6 +21,8 @@ let ultimoLeido = '';
 let ultimoLeidoEn = 0;
 let temporizadorCamara = null;
 let temporizadorResultado = null;
+const MISMO_QR_MS = 10000;   // el mismo QR delante de la cámara no se vuelve a validar en 10 s
+const HISTORIAL_MAX = 6;
 let ultimoAcceso = null;   // { acceso_id } o { uid } (sin conexión), para «Deshacer»
 let metodoVenta = 'efectivo';
 let ventaPedidoId = null;
@@ -185,7 +187,7 @@ function leerFotograma() {
     const qr = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
     if (qr && qr.data) {
       const ahora = Date.now();
-      if (qr.data !== ultimoLeido || ahora - ultimoLeidoEn > 4000) {
+      if (qr.data !== ultimoLeido || ahora - ultimoLeidoEn > MISMO_QR_MS) {
         ultimoLeido = qr.data;
         ultimoLeidoEn = ahora;
         programarApagado();
@@ -209,31 +211,50 @@ function pitido(bien) {
   } catch { /* sin sonido */ }
 }
 
-function mostrar(clase, icono, titulo, detalle, deshacer) {
+/**
+ * Enseña el resultado en la franja de debajo de la cámara y lo apunta en la lista de últimas lecturas.
+ * No tapa la pantalla ni pide tocar nada: la cámara sigue leyendo la siguiente entrada al momento.
+ */
+function mostrar(clase, icono, titulo, detalle, deshacer, resumen) {
   const bien = clase === 'res-valida' || clase === 'res-salida';
   pitido(bien);
-  $('resultado').className = `control-resultado ${clase}`;
+  const barra = $('ultimo');
+  barra.className = `control-ultimo ${clase}`;
+  void barra.offsetWidth; // reinicia la animación de «nuevo»
+  barra.classList.add('nuevo');
   $('resIcono').textContent = icono;
   $('resTitulo').textContent = titulo;
   $('resDetalle').innerHTML = detalle;
+  barra.hidden = false;
   ultimoAcceso = deshacer || null;
   $('deshacerBtn').hidden = !deshacer;
-  $('resultado').hidden = false;
+
+  const caja = $('cajaVideo');
+  caja.classList.remove('flash-ok', 'flash-aviso', 'flash-mal');
+  void caja.offsetWidth;
+  caja.classList.add(bien ? 'flash-ok' : clase === 'res-usada' ? 'flash-aviso' : 'flash-mal');
+
+  const li = document.createElement('li');
+  li.className = clase;
+  li.innerHTML = `<span class="h-hora">${hora(Date.now())}</span><span class="h-icono">${escapeHtml(icono)}</span>`
+    + `<span class="h-texto"><strong>${escapeHtml(titulo)}</strong> ${resumen ? `· ${escapeHtml(resumen)}` : ''}</span>`;
+  const lista = $('historial');
+  lista.prepend(li);
+  while (lista.children.length > HISTORIAL_MAX) lista.lastChild.remove();
+  ultimoItem = li;
+
+  // Pasados unos segundos la franja se atenúa, para que se note cuándo llega una lectura nueva.
   clearTimeout(temporizadorResultado);
-  if (bien) temporizadorResultado = setTimeout(seguir, 2500);
-}
-function seguir() {
-  clearTimeout(temporizadorResultado);
-  $('resultado').hidden = true;
+  temporizadorResultado = setTimeout(() => barra.classList.add('vieja'), 6000);
   ocupado = false;
 }
-$('seguirBtn').addEventListener('click', seguir);
+let ultimoItem = null;
 
 function quienHtml(e, sinConexion) {
-  return `<strong>${escapeHtml(e.tipo || 'Entrada')}</strong>${e.invitacion ? ' (invitación)' : ''}<br>${escapeHtml(e.comprador || '')}`
-    + `<br><span class="resultado-num">${escapeHtml(e.numero || '')}</span>`
-    + (sinConexion ? '<br><small>Sin conexión: se subirá al volver internet</small>' : '');
+  return `${escapeHtml(e.comprador || '')}${e.invitacion ? ' (invitación)' : ''} · <span class="resultado-num">${escapeHtml(e.numero || '')}</span>`
+    + (sinConexion ? '<br><small>📵 Sin conexión: se subirá al volver internet</small>' : '');
 }
+const quien = (e) => [e.comprador, e.numero].filter(Boolean).join(' · ');
 
 // --- Validar ---
 async function validar(texto) {
@@ -258,15 +279,15 @@ async function validar(texto) {
 function pintarResultado(r) {
   const e = r.entrada || {};
   if (r.resultado === 'valida') {
-    mostrar('res-valida', '✅', 'Puede entrar', quienHtml(e), { acceso_id: r.acceso_id });
+    mostrar('res-valida', '✅', 'OK · Puede entrar', quienHtml(e), { acceso_id: r.acceso_id }, quien(e));
   } else if (r.resultado === 'salida') {
-    mostrar('res-salida', '↩️', 'Salida registrada', quienHtml(e), { acceso_id: r.acceso_id });
+    mostrar('res-salida', '↩️', 'Salida registrada', quienHtml(e), { acceso_id: r.acceso_id }, quien(e));
   } else if (r.resultado === 'espera') {
-    mostrar('res-usada', '⏱️', 'Todavía no',
-      `${quienHtml(e)}<br>Entró a las ${hora(r.ultima_entrada)}${r.ultima_instalacion ? ` en ${escapeHtml(r.ultima_instalacion)}` : ''}.`
-      + `<br>Podrá volver a entrar a las <strong>${hora(r.puede_desde)}</strong>.`);
+    mostrar('res-usada', '⏱️', `Todavía no · a las ${hora(r.puede_desde)}`,
+      `${quienHtml(e)}<br>Entró a las ${hora(r.ultima_entrada)}${r.ultima_instalacion ? ` en ${escapeHtml(r.ultima_instalacion)}` : ''}.`,
+      null, quien(e));
   } else if (r.resultado === 'anulada') {
-    mostrar('res-error', '❌', 'Entrada anulada', `${quienHtml(e)}<br>Se devolvió el dinero: no es válida.`);
+    mostrar('res-error', '❌', 'Entrada anulada', `${quienHtml(e)}<br>Se devolvió el dinero: no es válida.`, null, quien(e));
   } else if (r.resultado === 'mal_escrito') {
     mostrar('res-error', '✏️', 'Número mal escrito', 'Revisa las 9 cifras y vuelve a escribirlo.');
   } else {
@@ -317,8 +338,9 @@ function validarSinConexion(numero) {
   const ahora = Date.now();
   const minutos = lista.minutos ?? conf.minutos;
   if (modo === 'entrada' && e.u && ahora - e.u < minutos * 60000) {
-    mostrar('res-usada', '⏱️', 'Todavía no',
-      `${quienHtml(info, true)}<br>Entró a las ${hora(e.u)}. Podrá volver a entrar a las <strong>${hora(e.u + minutos * 60000)}</strong>.`);
+    mostrar('res-usada', '⏱️', `Todavía no · a las ${hora(e.u + minutos * 60000)}`,
+      `${quienHtml(info, true)}<br>Entró a las ${hora(e.u)}.`,
+      null, quien(info));
     return;
   }
   const uid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -326,7 +348,7 @@ function validarSinConexion(numero) {
   apuntarEnLista(numero, modo, ahora);
   actualizarPie();
   mostrar(modo === 'entrada' ? 'res-valida' : 'res-salida', modo === 'entrada' ? '✅' : '↩️',
-    modo === 'entrada' ? 'Puede entrar' : 'Salida registrada', quienHtml(info, true), { uid });
+    modo === 'entrada' ? 'OK · Puede entrar' : 'Salida registrada', quienHtml(info, true), { uid }, `${quien(info)} · sin conexión`);
 }
 
 let subiendo = false;
@@ -379,17 +401,21 @@ window.addEventListener('offline', () => marcarRed(false));
 
 // --- Deshacer ---
 $('deshacerBtn').addEventListener('click', async () => {
-  clearTimeout(temporizadorResultado);
   const d = ultimoAcceso;
-  if (!d) return seguir();
+  if (!d) return;
+  ultimoAcceso = null;
+  $('deshacerBtn').hidden = true;
   if (d.uid) {
     memGuardar({ cola: pendientes().filter((ev) => ev.uid !== d.uid) });
     actualizarPie();
   } else {
-    try { await postJson('/api/puerta/deshacer', { acceso_id: d.acceso_id }); } catch (err) { $('pie').textContent = err.message; }
+    try { await postJson('/api/puerta/deshacer', { acceso_id: d.acceso_id }); } catch (err) { $('pie').textContent = err.message; return; }
   }
   ultimoLeido = '';
-  seguir();
+  $('ultimo').className = 'control-ultimo res-deshecha';
+  $('resIcono').textContent = '↶';
+  $('resTitulo').textContent = 'Lectura deshecha';
+  if (ultimoItem) ultimoItem.classList.add('deshecha');
 });
 
 // --- Número tecleado ---
