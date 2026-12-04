@@ -302,7 +302,7 @@ Puesta en marcha (una sola vez, lo hace quien gestione el club):
    **con documento** (el PDF de las entradas va adjunto):
    - Documento (cabecera): `https://turiacup.com/entradas/{{4}}`
    - Texto:
-     > Hola {{1}}, aquí tienes tus {{2}} para la Turia Cup: {{3}} Enséñalas en la puerta desde el móvil. No compartas este enlace.
+     > Hola {{1}}, aquí tienes tus {{2}} para la Turia Cup en el PDF adjunto. Si las quieres descargar de manera individual o enviar cada una a quien vaya a usarla, entra en este enlace: {{3}} Enséñalas en la puerta desde el móvil o impresas.
 
    `{{1}}` = nombre, `{{2}}` = «2 entradas», `{{3}}` = enlace a las entradas, `{{4}}` = el PDF (`<código>.pdf`).
    Cuando Meta la apruebe, copia su identificador (`HX…`).
