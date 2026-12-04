@@ -1,6 +1,7 @@
 // Venta de entradas: tablas, números de entrada, creación de entradas, email al comprador y aforo.
 
 import { escapeHtml } from './http.js';
+import { enviarWhatsapp, whatsappConfigurado } from './whatsapp.js';
 
 const ALFABETO = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // sin 0/O ni 1/I/L, que se confunden al leerlos
 export const METODOS_PUERTA = ['efectivo', 'tarjeta'];
@@ -32,7 +33,9 @@ const TABLAS = [
     stripe_payment_intent TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     paid_at TEXT,
-    email_enviado_at TEXT
+    email_enviado_at TEXT,
+    whatsapp_enviado_at TEXT,
+    whatsapp_error TEXT
   )`,
   'CREATE INDEX IF NOT EXISTS idx_entradas_pedidos_session ON entradas_pedidos(stripe_session_id)',
   'CREATE INDEX IF NOT EXISTS idx_entradas_pedidos_pi ON entradas_pedidos(stripe_payment_intent)',
@@ -234,7 +237,7 @@ export async function confirmarPedido(env, pedido, { paymentIntent, origen }) {
   if (!res.meta || res.meta.changes !== 1) return false;
 
   await crearEntradas(env, pedido.id, await getLineas(env, pedido.id));
-  await enviarEmailEntradas(env, { ...pedido, estado: 'pagado' }, origen);
+  await enviarEntradas(env, { ...pedido, estado: 'pagado' }, origen);
   return true;
 }
 
@@ -256,6 +259,33 @@ export async function crearPedidoDirecto(env, { nombre, email, telefono, lineas,
   ).bind(pedido.id, l.tipo_id, l.nombre, l.precio_cents, l.cantidad)));
   await crearEntradas(env, pedido.id, lineas);
   return pedido;
+}
+
+/** Manda las entradas por los dos canales: email y WhatsApp (si hay móvil). Devuelve { email, whatsapp }. */
+export async function enviarEntradas(env, pedido, origen) {
+  const [email, whatsapp] = await Promise.all([
+    enviarEmailEntradas(env, pedido, origen),
+    enviarWhatsappEntradas(env, pedido, origen),
+  ]);
+  return { email, whatsapp };
+}
+
+/** WhatsApp con la plantilla aprobada: {{1}} nombre, {{2}} cuántas entradas, {{3}} enlace. */
+export async function enviarWhatsappEntradas(env, pedido, origen) {
+  if (!pedido.telefono || !whatsappConfigurado(env)) return false;
+  const { results } = await env.DB.prepare('SELECT SUM(cantidad) AS n FROM entradas_lineas WHERE pedido_id = ?')
+    .bind(pedido.id).all();
+  const n = results[0]?.n || 1;
+  const r = await enviarWhatsapp(env, pedido.telefono, {
+    1: String(pedido.nombre).split(' ')[0].slice(0, 40),
+    2: n === 1 ? '1 entrada' : `${n} entradas`,
+    3: `${origen}/entradas/${pedido.codigo}`,
+  });
+  await env.DB.prepare(
+    `UPDATE entradas_pedidos SET whatsapp_enviado_at = CASE WHEN ? THEN datetime('now') ELSE whatsapp_enviado_at END,
+       whatsapp_error = ? WHERE id = ?`
+  ).bind(r.ok ? 1 : 0, r.ok ? null : r.error, pedido.id).run();
+  return r.ok;
 }
 
 export async function enviarEmailEntradas(env, pedido, origen) {

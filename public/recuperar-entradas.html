@@ -20,12 +20,12 @@
 <section class="section">
   <div class="container entradas-wrap">
     <h1 class="entradas-titulo">¿No te han llegado tus entradas?</h1>
-    <p class="section-lead">Escribe el email con el que las compraste y te las volvemos a enviar.
+    <p class="section-lead">Escribe el email o el móvil con el que las compraste y te las volvemos a enviar por email y por WhatsApp.
       Antes, mira en la carpeta de spam o correo no deseado.</p>
     <form class="form recuperar-box" id="recuperarForm" novalidate>
       <div class="form-row form-row-full">
-        <label for="email">Email de la compra</label>
-        <input type="email" id="email" name="email" required maxlength="180" autocomplete="email">
+        <label for="dato">Email o móvil de la compra</label>
+        <input type="text" id="dato" name="dato" required maxlength="180" autocomplete="email" placeholder="tu@email.com o 600 123 456">
       </div>
       <div class="form-row form-hidden" aria-hidden="true">
         <label for="website">No rellenar</label>
@@ -64,9 +64,9 @@ document.getElementById('recuperarForm').addEventListener('submit', async (e) =>
     await fetchJson('/api/entradas/recuperar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: form.email.value, website: form.website.value }),
+      body: JSON.stringify({ dato: form.dato.value, website: form.website.value }),
     });
-    fb.textContent = 'Hecho. Si hay entradas compradas con ese email, te llegarán en unos minutos.';
+    fb.textContent = 'Hecho. Si hay entradas compradas con ese dato, te llegarán en unos minutos.';
     fb.classList.add('success');
   } catch (err) {
     fb.textContent = err.message;

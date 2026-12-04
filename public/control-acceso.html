@@ -97,8 +97,8 @@
       <p class="control-email-grande" id="ventaEmailGrande"></p>
       <label for="ventaNombre">Nombre (opcional)</label>
       <input type="text" id="ventaNombre" maxlength="120" autocomplete="off">
-      <label for="ventaTelefono">Teléfono (opcional)</label>
-      <input type="tel" id="ventaTelefono" maxlength="30" autocomplete="off">
+      <label for="ventaTelefono">Móvil para el WhatsApp (recomendado)</label>
+      <input type="tel" id="ventaTelefono" maxlength="20" inputmode="tel" autocomplete="off" placeholder="600 123 456">
       <div class="control-metodo" role="group" aria-label="Forma de pago">
         <button type="button" data-metodo="efectivo" aria-pressed="true">Efectivo</button>
         <button type="button" data-metodo="tarjeta" aria-pressed="false">Tarjeta</button>
@@ -113,8 +113,9 @@
         <p>Pide al comprador que abra el email y <strong>escanea su QR</strong> para que entre.</p>
       </div>
       <form id="corregirForm" class="control-form">
-        <label for="corregirEmail">¿No le llega? Corrige el email y reenvía</label>
+        <label for="corregirEmail">¿No le llega? Corrige el email o el móvil y reenvía</label>
         <input type="email" id="corregirEmail" inputmode="email" autocapitalize="none" autocomplete="off">
+        <input type="tel" id="corregirTelefono" inputmode="tel" autocomplete="off" placeholder="Móvil (WhatsApp)">
         <button class="btn btn-ghost control-btn" type="submit">Reenviar</button>
         <p class="control-error" id="corregirMsg"></p>
       </form>

@@ -546,8 +546,10 @@ $('ventaForm').addEventListener('submit', async (e) => {
     });
     ventaPedidoId = r.pedido_id;
     $('ventaResumen').innerHTML = `${r.entradas} ${r.entradas === 1 ? 'entrada' : 'entradas'} · ${euros(r.total_cents)} `
-      + `(${metodoVenta})<br>${r.enviado ? 'Enviadas a' : '⚠️ No se ha podido enviar el email a'} <strong>${escapeHtml(r.email)}</strong>`;
+      + `(${metodoVenta})<br>${r.enviado ? '✉️ Email enviado a' : '⚠️ No se ha podido enviar el email a'} <strong>${escapeHtml(r.email)}</strong>`
+      + (r.telefono ? `<br>${r.whatsapp ? '💬 WhatsApp enviado al' : '⚠️ No se ha podido enviar el WhatsApp al'} <strong>${escapeHtml(r.telefono)}</strong>` : '');
     $('corregirEmail').value = r.email;
+    $('corregirTelefono').value = r.telefono || '';
     $('corregirMsg').textContent = '';
     $('ventaForm').hidden = true;
     $('ventaHecha').hidden = false;
@@ -560,8 +562,12 @@ $('ventaForm').addEventListener('submit', async (e) => {
 $('corregirForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    const r = await postJson(`/api/puerta/venta/${ventaPedidoId}/email`, { email: $('corregirEmail').value }, 'PUT');
-    $('corregirMsg').textContent = r.enviado ? `Reenviadas a ${r.email}.` : 'Guardado, pero el email no se ha podido enviar.';
+    const r = await postJson(`/api/puerta/venta/${ventaPedidoId}/email`, {
+      email: $('corregirEmail').value, telefono: $('corregirTelefono').value,
+    }, 'PUT');
+    const partes = [r.enviado ? `email a ${r.email}` : 'el email NO se ha podido enviar'];
+    if (r.telefono) partes.push(r.whatsapp ? `WhatsApp al ${r.telefono}` : 'el WhatsApp NO se ha podido enviar');
+    $('corregirMsg').textContent = `Reenviadas: ${partes.join(' · ')}.`;
   } catch (err) {
     $('corregirMsg').textContent = err.sinConexion ? 'Sin conexión.' : err.message;
   }

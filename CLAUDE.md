@@ -58,7 +58,8 @@ npm run deploy   # wrangler deploy
 ```
 
 El proyecto de Cloudflare está conectado a Git, así que un `git push` también puede desplegar.
-Los secretos (`ADMIN_PASSWORD`, `SESSION_SECRET`, `RESEND_API_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `PUERTA_PASSWORD`) van como secretos del
+Los secretos (`ADMIN_PASSWORD`, `SESSION_SECRET`, `RESEND_API_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `PUERTA_PASSWORD`,
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`, `TWILIO_PLANTILLA_SID`) van como secretos del
 Worker, nunca en `wrangler.toml`; en local van en `.dev.vars` (ignorado por git). En
 `wrangler.toml` solo hay variables no sensibles (`NOTIFY_EMAIL`, `FROM_EMAIL`).
 
@@ -174,7 +175,11 @@ Los dos ficheros son idempotentes (`CREATE TABLE IF NOT EXISTS`) y se aplican a 
   la web. La venta en puerta y las invitaciones no dependen de ese interruptor.
 - **`/entradas/:codigo` lo sirve el Worker** (`servirPaginaConCodigo` → `mis-entradas.html`), igual que
   `/plantilla/:slug`. No confundir con el fichero `entradas.html` (la página de compra).
-- **`STRIPE_API_BASE` y `RESEND_API_BASE`** solo sirven para probar en local contra servicios simulados.
+- **Las entradas salen por dos canales**: `enviarEntradas` (`worker/lib/entradas.js`) manda email (Resend) y WhatsApp
+  (Twilio, `worker/lib/whatsapp.js`) a la vez. Úsala siempre que se creen o reenvíen entradas. El WhatsApp usa una
+  plantilla aprobada por Meta con tres variables (nombre, «N entradas», enlace): si cambias el orden o el número de
+  variables, hay que aprobar otra plantilla. Los móviles se guardan normalizados (`normalizarTelefono`, +34 por defecto).
+- **`STRIPE_API_BASE`, `RESEND_API_BASE` y `TWILIO_API_BASE`** solo sirven para probar en local contra servicios simulados.
   **`PAGO_SIMULADO = "1"`** es para una copia de pruebas con su propia D1: nunca en producción.
 - **La puerta tiene su propia sesión** (`PUERTA_PASSWORD` + nombre, cookie `puerta_session`, `sesionPuerta` en
   `auth.js`) que solo abre `/api/puerta/*`. La sesión de admin también vale allí. Las rutas de puerta van en

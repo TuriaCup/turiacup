@@ -6,9 +6,10 @@ import { sesionPuerta } from '../lib/auth.js';
 import { getAjustesPuerta } from '../lib/ajustes.js';
 import {
   ensureEntradasTables, normalizarNumero, diaMadrid, momentoSql, desdeSql, crearPedidoDirecto,
-  enviarEmailEntradas, METODOS_PUERTA, numeroBonito, registrarAcceso, sumarSalidasSinQr, leerAforo, recalcularDia,
+  enviarEntradas, METODOS_PUERTA, numeroBonito, registrarAcceso, sumarSalidasSinQr, leerAforo, recalcularDia,
 } from '../lib/entradas.js';
 import { emailValido, tiposActivos } from './entradas.js';
+import { normalizarTelefono } from '../lib/whatsapp.js';
 
 const MAX_VENTA_PUERTA = 20;
 const MAX_EVENTOS_SYNC = 500;
@@ -220,11 +221,12 @@ export const handleVentaPuerta = conPuerta(async (request, env, sesion) => {
 
   const email = clean(payload.email).toLowerCase();
   const nombre = clean(payload.nombre) || email.split('@')[0];
-  const telefono = clean(payload.telefono);
+  const telefono = clean(payload.telefono) ? normalizarTelefono(payload.telefono) : null;
   const metodo = METODOS_PUERTA.includes(payload.metodo) ? payload.metodo : null;
   if (!emailValido(email)) return jsonResponse({ error: 'El email no es válido. Las entradas se envían ahí.' }, 400);
   if (!metodo) return jsonResponse({ error: 'Indica si ha pagado en efectivo o con tarjeta.' }, 400);
-  if (nombre.length > 120 || telefono.length > 30) return jsonResponse({ error: 'Algún dato es demasiado largo.' }, 400);
+  if (clean(payload.telefono) && !telefono) return jsonResponse({ error: 'El móvil no es válido.' }, 400);
+  if (nombre.length > 120) return jsonResponse({ error: 'El nombre es demasiado largo.' }, 400);
 
   const tipos = await tiposActivos(env);
   const lineas = [];
@@ -241,25 +243,31 @@ export const handleVentaPuerta = conPuerta(async (request, env, sesion) => {
   const pedido = await crearPedidoDirecto(env, {
     nombre, email, telefono, lineas, metodo, vendidoPor: sesion.nombre, instalacion: instalacion.id,
   });
-  const enviado = await enviarEmailEntradas(env, pedido, new URL(request.url).origin);
-  return jsonResponse({ ok: true, pedido_id: pedido.id, email, total_cents: pedido.total_cents, entradas: total, enviado }, 201);
+  const envio = await enviarEntradas(env, pedido, new URL(request.url).origin);
+  return jsonResponse({
+    ok: true, pedido_id: pedido.id, email, telefono, total_cents: pedido.total_cents, entradas: total,
+    enviado: envio.email, whatsapp: envio.whatsapp,
+  }, 201);
 });
 
 /** Corregir el email de una venta en puerta (una errata) y reenviar. Solo ventas en puerta de las últimas 12 h. */
 export const handleCorregirEmailVenta = conPuerta(async (request, env, sesion, idRaw) => {
+  // Corregir el email y/o el móvil de una venta en puerta (una errata) y reenviar por los dos canales.
   const id = parseId(idRaw);
   const payload = await readJson(request);
   const email = clean(payload?.email).toLowerCase();
+  const telefono = clean(payload?.telefono) ? normalizarTelefono(payload.telefono) : null;
   if (!id) return jsonResponse({ error: 'Id inválido.' }, 400);
   if (!emailValido(email)) return jsonResponse({ error: 'El email no es válido.' }, 400);
+  if (clean(payload?.telefono) && !telefono) return jsonResponse({ error: 'El móvil no es válido.' }, 400);
   const pedido = await env.DB.prepare(
     `SELECT * FROM entradas_pedidos WHERE id = ? AND metodo IN ('efectivo', 'tarjeta') AND estado = 'pagado'
        AND created_at > datetime('now', '-12 hours')`
   ).bind(id).first();
   if (!pedido) return jsonResponse({ error: 'Esa venta ya no se puede corregir desde la puerta. Hazlo desde el panel.' }, 404);
-  await env.DB.prepare('UPDATE entradas_pedidos SET email = ? WHERE id = ?').bind(email, id).run();
-  const enviado = await enviarEmailEntradas(env, { ...pedido, email }, new URL(request.url).origin);
-  return jsonResponse({ ok: true, email, enviado });
+  await env.DB.prepare('UPDATE entradas_pedidos SET email = ?, telefono = ? WHERE id = ?').bind(email, telefono, id).run();
+  const envio = await enviarEntradas(env, { ...pedido, email, telefono }, new URL(request.url).origin);
+  return jsonResponse({ ok: true, email, telefono, enviado: envio.email, whatsapp: envio.whatsapp });
 });
 
 /** Contador de salidas sin escanear: +1 por persona que sale (o −1 para corregir). */

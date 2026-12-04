@@ -76,7 +76,8 @@ function renderEntradasTab() {
       <p>Entradas gratis (patrocinadores, árbitros, familias…). Llevan QR igual que las compradas y se envían por email.</p>
       <form id="invitacionForm" class="inline-form">
         <div class="form-row"><label for="invNombre">Para quién *</label><input id="invNombre" maxlength="120" required></div>
-        <div class="form-row"><label for="invEmail">Email</label><input id="invEmail" type="email" maxlength="180" placeholder="Si lo dejas vacío, no se envía"></div>
+        <div class="form-row"><label for="invEmail">Email</label><input id="invEmail" type="email" maxlength="180" placeholder="Opcional"></div>
+        <div class="form-row"><label for="invTelefono">Móvil (WhatsApp)</label><input id="invTelefono" type="tel" maxlength="20" placeholder="Opcional"></div>
         <div class="form-row"><label for="invCantidad">Cuántas *</label><input id="invCantidad" type="number" min="1" max="50" value="1" required></div>
         <div class="form-row"><label for="invNota">Motivo</label><input id="invNota" maxlength="120" placeholder="Patrocinador, árbitro…"></div>
         <div class="form-actions"><button class="btn-small primary" type="submit">Crear invitación</button></div>
@@ -167,6 +168,7 @@ function pintarVenta() {
     avisos.push('Falta el secreto de avisos de Stripe (<code>STRIPE_WEBHOOK_SECRET</code>). Se puede vender, pero si un comprador cierra la ventana justo después de pagar, sus entradas no se generan hasta que vuelva a abrir su enlace.');
   }
   if (!e.email_configurado) avisos.push('El email (Resend) no está configurado: nadie recibirá sus entradas por correo.');
+  if (!e.whatsapp_configurado) avisos.push('WhatsApp (Twilio) no está configurado: las entradas solo se envían por email. Ver README, «Envío por WhatsApp».');
   if (!e.puerta_configurada) avisos.push('Falta la contraseña de la puerta (<code>PUERTA_PASSWORD</code>): el personal de control de accesos no puede entrar al escáner (tú sí, con la sesión de admin).');
 
   document.getElementById('ventaEstado').innerHTML = `
@@ -420,11 +422,13 @@ async function crearInvitacion(e) {
     const r = await postAdmin('/api/admin/entradas/invitaciones', {
       nombre: document.getElementById('invNombre').value,
       email: document.getElementById('invEmail').value,
+      telefono: document.getElementById('invTelefono').value,
       cantidad: Number(document.getElementById('invCantidad').value),
       nota: document.getElementById('invNota').value,
     });
     const enlace = `${location.origin}/entradas/${r.codigo}`;
-    fb.innerHTML = `${r.enviado ? 'Invitación creada y enviada por email.' : 'Invitación creada (sin email).'}
+    const canales = [r.enviado && 'email', r.whatsapp && 'WhatsApp'].filter(Boolean);
+    fb.innerHTML = `${canales.length ? `Invitación creada y enviada por ${canales.join(' y ')}.` : 'Invitación creada (sin enviar).'}
       <a href="${escapeHtml(enlace)}" target="_blank">Ver las entradas</a> · puedes copiar ese enlace y mandarlo por WhatsApp.`;
     fb.classList.add('success');
     e.target.reset();
@@ -500,12 +504,15 @@ async function cargarPedidos(q) {
             <td>${escapeHtml(METODOS[p.metodo] || p.metodo)}${p.vendido_por && p.metodo !== 'stripe' ? `<br><small>${escapeHtml(p.vendido_por)}${p.instalacion ? ` · ${escapeHtml(nombreInstalacion(p.instalacion))}` : ''}</small>` : ''}
               ${p.nota ? `<br><small>${escapeHtml(p.nota)}</small>` : ''}</td>
             <td>${ESTADOS_PEDIDO[p.estado] || escapeHtml(p.estado)}
-              ${p.estado === 'pagado' && p.email && !p.email_enviado_at ? '<br><small class="entregas-pendiente">Email no enviado</small>' : ''}</td>
+              ${p.estado === 'pagado' && p.email && !p.email_enviado_at ? '<br><small class="entregas-pendiente">Email no enviado</small>' : ''}
+              ${p.estado === 'pagado' && p.telefono ? (p.whatsapp_enviado_at ? '<br><small class="entregada">WhatsApp ✓</small>'
+                : `<br><small class="entregas-pendiente" title="${escapeHtml(p.whatsapp_error || '')}">WhatsApp no enviado</small>`) : ''}</td>
             <td>${p.estado === 'pagado' ? `${p.usadas} / ${p.entradas}` : ''}</td>
             <td class="actions">
               ${p.estado === 'pagado' || p.estado === 'reembolsado'
                 ? `<a class="btn-small" href="/entradas/${encodeURIComponent(p.codigo)}" target="_blank">Ver entradas</a>` : ''}
-              ${p.estado === 'pagado' && p.email ? `<button class="btn-small" data-accion="reenviar" data-id="${p.id}">Reenviar email</button>` : ''}
+              ${p.estado === 'pagado' && p.email ? `<button class="btn-small" data-accion="reenviar" data-canal="email" data-id="${p.id}">Reenviar email</button>` : ''}
+              ${p.estado === 'pagado' && p.telefono ? `<button class="btn-small" data-accion="reenviar" data-canal="whatsapp" data-id="${p.id}">Reenviar WhatsApp</button>` : ''}
             </td>
           </tr>`).join('')}
         </tbody>
@@ -572,8 +579,8 @@ async function clickEntradas(ev) {
     const fb = document.getElementById('pedidosFeedback');
     fb.className = 'feedback';
     try {
-      await fetchJson(`/api/admin/entradas/pedidos/${id}/reenviar`, { method: 'POST' });
-      fb.textContent = 'Email reenviado.';
+      await fetchJson(`/api/admin/entradas/pedidos/${id}/reenviar?canal=${btn.dataset.canal}`, { method: 'POST' });
+      fb.textContent = btn.dataset.canal === 'whatsapp' ? 'WhatsApp reenviado.' : 'Email reenviado.';
       fb.classList.add('success');
     } catch (err) {
       fb.textContent = err.message;

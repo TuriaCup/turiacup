@@ -82,8 +82,11 @@ async function cargar() {
           <a class="btn btn-whatsapp" id="whatsappBtn" target="_blank" rel="noopener">Enviármelas por WhatsApp</a>
           <button class="btn btn-ghost" id="imprimirBtn" type="button">Imprimir</button>
         </div>
-        ${pedido.email ? `<p class="aviso-spam no-print">Te hemos enviado este enlace a <strong>${escapeHtml(pedido.email)}</strong>.
-          Si no lo ves, mira en la carpeta de spam o correo no deseado.</p>` : ''}`}
+        ${pedido.email || pedido.telefono ? `<p class="aviso-spam no-print">Te hemos enviado este enlace${
+          pedido.email ? ` por email a <strong>${escapeHtml(pedido.email)}</strong>` : ''}${
+          pedido.email && pedido.telefono ? ' y' : ''}${
+          pedido.telefono ? ` por WhatsApp al <strong>${escapeHtml(pedido.telefono)}</strong>` : ''}.
+          Si no ves el email, mira en la carpeta de spam o correo no deseado.</p>` : ''}`}
     </div>
     <div class="lista-entradas">
       ${pedido.entradas.map((e, i) => `

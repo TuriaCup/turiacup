@@ -7,10 +7,11 @@ import {
 import {
   crearSesionPago, leerSesionPago, verificarWebhook, stripeConfigurado, stripeEnPruebas, pagoSimulado,
 } from '../lib/stripe.js';
+import { normalizarTelefono, whatsappConfigurado } from '../lib/whatsapp.js';
 import { escapeHtml } from '../lib/http.js';
 import {
   ensureEntradasTables, codigoAleatorio, diaMadrid, getPedidoPorCodigo, getLineas, getEntradasDePedido,
-  confirmarPedido, enviarEmailEntradas, anularPedidoPorPaymentIntent, crearPedidoDirecto, leerAforo,
+  confirmarPedido, enviarEntradas, enviarEmailEntradas, enviarWhatsappEntradas, anularPedidoPorPaymentIntent, crearPedidoDirecto, leerAforo,
   desdeSql, numeroBonito,
 } from '../lib/entradas.js';
 
@@ -86,10 +87,11 @@ export async function handleComprarEntradas(request, env) {
 
   const nombre = clean(payload.nombre);
   const email = clean(payload.email).toLowerCase();
-  const telefono = clean(payload.telefono);
+  const telefono = normalizarTelefono(payload.telefono);
   if (!nombre || !email) return jsonResponse({ error: 'Indica tu nombre y tu email.' }, 400);
   if (!emailValido(email)) return jsonResponse({ error: 'El email no es válido.' }, 400);
-  if (nombre.length > 120 || telefono.length > 30) return jsonResponse({ error: 'Algún dato es demasiado largo.' }, 400);
+  if (!telefono) return jsonResponse({ error: 'Escribe un móvil válido: ahí te enviamos las entradas por WhatsApp.' }, 400);
+  if (nombre.length > 120) return jsonResponse({ error: 'El nombre es demasiado largo.' }, 400);
 
   const pedidas = new Map();
   for (const item of Array.isArray(payload.items) ? payload.items : []) {
@@ -124,7 +126,7 @@ export async function handleComprarEntradas(request, env) {
   const codigo = codigoAleatorio(20);
   const pedido = await env.DB.prepare(
     'INSERT INTO entradas_pedidos (codigo, nombre, email, telefono, total_cents) VALUES (?, ?, ?, ?, ?) RETURNING id'
-  ).bind(codigo, nombre, email, telefono || null, total).first();
+  ).bind(codigo, nombre, email, telefono, total).first();
   await env.DB.batch(lineas.map((l) => env.DB.prepare(
     'INSERT INTO entradas_lineas (pedido_id, tipo_id, nombre, precio_cents, cantidad) VALUES (?, ?, ?, ?, ?)'
   ).bind(pedido.id, l.tipo.id, l.tipo.nombre, l.tipo.precio_cents, l.cantidad)));
@@ -188,6 +190,7 @@ export async function handleGetPedidoPublico(request, env, codigo) {
     metodo: pedido.metodo,
     nombre: pedido.nombre,
     email: pedido.email,
+    telefono: pedido.whatsapp_enviado_at ? pedido.telefono : null,
     total_cents: pedido.total_cents,
     referencia: pedido.codigo.slice(0, 6),
     lineas: await getLineas(env, pedido.id),
@@ -202,18 +205,22 @@ export async function handleGetPedidoPublico(request, env, codigo) {
  * la misma, haya pedidos o no, para no desvelar qué emails han comprado. Como mucho un reenvío cada 2 minutos.
  */
 export async function handleRecuperarEntradas(request, env) {
+  // Vale el email o el móvil de la compra; se reenvía por los dos canales.
   const payload = await readJson(request);
-  const email = clean(payload?.email).toLowerCase();
-  if (!emailValido(email)) return jsonResponse({ error: 'El email no es válido.' }, 400);
+  const dato = clean(payload?.dato ?? payload?.email);
+  const email = dato.includes('@') ? dato.toLowerCase() : null;
+  const telefono = email ? null : normalizarTelefono(dato);
+  if (email ? !emailValido(email) : !telefono) return jsonResponse({ error: 'Escribe el email o el móvil de la compra.' }, 400);
   if (clean(payload?.website)) return jsonResponse({ ok: true });
 
   await ensureEntradasTables(env);
   const { results } = await env.DB.prepare(
-    `SELECT * FROM entradas_pedidos WHERE email = ? AND estado = 'pagado'
+    `SELECT * FROM entradas_pedidos WHERE ${email ? 'email' : 'telefono'} = ? AND estado = 'pagado'
        AND (email_enviado_at IS NULL OR email_enviado_at < datetime('now', '-2 minutes'))
+       AND (whatsapp_enviado_at IS NULL OR whatsapp_enviado_at < datetime('now', '-2 minutes'))
      ORDER BY id DESC LIMIT 5`
-  ).bind(email).all();
-  for (const pedido of results) await enviarEmailEntradas(env, pedido, origenDe(request));
+  ).bind(email || telefono).all();
+  for (const pedido of results) await enviarEntradas(env, pedido, origenDe(request));
   return jsonResponse({ ok: true });
 }
 
@@ -305,6 +312,7 @@ export async function handleAdminResumenEntradas(request, env) {
     stripe_pruebas: stripeEnPruebas(env),
     webhook_configurado: Boolean(env.STRIPE_WEBHOOK_SECRET),
     email_configurado: Boolean(env.RESEND_API_KEY && env.FROM_EMAIL),
+    whatsapp_configurado: whatsappConfigurado(env),
     puerta_configurada: Boolean(env.PUERTA_PASSWORD),
     tipos,
     totales,
@@ -409,7 +417,7 @@ export async function handleAdminListPedidos(request, env) {
   const filtroNumero = soloDigitos.length >= 3 ? `%${soloDigitos}%` : '__nada__';
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.codigo, p.nombre, p.email, p.telefono, p.total_cents, p.estado, p.metodo, p.vendido_por,
-            p.instalacion, p.nota, p.created_at, p.paid_at, p.email_enviado_at,
+            p.instalacion, p.nota, p.created_at, p.paid_at, p.email_enviado_at, p.whatsapp_enviado_at, p.whatsapp_error,
             (SELECT GROUP_CONCAT(l.cantidad || ' × ' || l.nombre, ', ') FROM entradas_lineas l WHERE l.pedido_id = p.id) AS detalle,
             (SELECT COUNT(*) FROM entradas e WHERE e.pedido_id = p.id) AS entradas,
             (SELECT COUNT(DISTINCT a.entrada_id) FROM entradas_accesos a JOIN entradas e ON e.id = a.entrada_id
@@ -430,6 +438,17 @@ export async function handleAdminReenviarEmail(request, env, idRaw) {
   const pedido = await env.DB.prepare('SELECT * FROM entradas_pedidos WHERE id = ?').bind(id).first();
   if (!pedido) return jsonResponse({ error: 'Pedido no encontrado.' }, 404);
   if (pedido.estado !== 'pagado') return jsonResponse({ error: 'Solo se reenvían pedidos pagados.' }, 400);
+  const canal = new URL(request.url).searchParams.get('canal') === 'whatsapp' ? 'whatsapp' : 'email';
+  if (canal === 'whatsapp') {
+    if (!pedido.telefono) return jsonResponse({ error: 'Este pedido no tiene móvil.' }, 400);
+    if (!whatsappConfigurado(env)) return jsonResponse({ error: 'WhatsApp no está configurado (faltan las claves de Twilio).' }, 400);
+    const ok = await enviarWhatsappEntradas(env, pedido, origenDe(request));
+    if (!ok) {
+      const p = await env.DB.prepare('SELECT whatsapp_error FROM entradas_pedidos WHERE id = ?').bind(id).first();
+      return jsonResponse({ error: `No se ha podido enviar el WhatsApp: ${p?.whatsapp_error || 'error desconocido'}` }, 502);
+    }
+    return jsonResponse({ ok: true });
+  }
   if (!pedido.email) return jsonResponse({ error: 'Este pedido no tiene email.' }, 400);
   const ok = await enviarEmailEntradas(env, pedido, origenDe(request));
   if (!ok) return jsonResponse({ error: 'No se ha podido enviar el email. Revisa la configuración de Resend.' }, 502);
@@ -444,19 +463,21 @@ export async function handleAdminInvitacion(request, env) {
   const email = clean(payload.email).toLowerCase();
   const nota = clean(payload.nota).slice(0, 120);
   const cantidad = Number(payload.cantidad);
+  const telefono = clean(payload.telefono) ? normalizarTelefono(payload.telefono) : null;
   if (!nombre || nombre.length > 120) return jsonResponse({ error: 'Escribe para quién es la invitación.' }, 400);
   if (email && !emailValido(email)) return jsonResponse({ error: 'El email no es válido.' }, 400);
+  if (clean(payload.telefono) && !telefono) return jsonResponse({ error: 'El móvil no es válido.' }, 400);
   if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_INVITACIONES) {
     return jsonResponse({ error: `La cantidad tiene que estar entre 1 y ${MAX_INVITACIONES}.` }, 400);
   }
 
   await ensureEntradasTables(env);
   const pedido = await crearPedidoDirecto(env, {
-    nombre, email, nota, metodo: 'invitacion', vendidoPor: 'Admin',
+    nombre, email, telefono, nota, metodo: 'invitacion', vendidoPor: 'Admin',
     lineas: [{ tipo_id: 0, nombre: 'Invitación', precio_cents: 0, cantidad }],
   });
-  const enviado = email ? await enviarEmailEntradas(env, pedido, origenDe(request)) : false;
-  return jsonResponse({ ok: true, codigo: pedido.codigo, enviado }, 201);
+  const envio = await enviarEntradas(env, pedido, origenDe(request));
+  return jsonResponse({ ok: true, codigo: pedido.codigo, enviado: envio.email, whatsapp: envio.whatsapp }, 201);
 }
 
 /** Sorteo de la rifa entre las entradas válidas que no han ganado ya. */

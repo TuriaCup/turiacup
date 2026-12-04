@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS entradas_pedidos (
   codigo TEXT NOT NULL UNIQUE,
   nombre TEXT NOT NULL,
   email TEXT,
-  telefono TEXT,
+  telefono TEXT,                          -- móvil en formato internacional (+34…): ahí se envía el WhatsApp
   total_cents INTEGER NOT NULL,
   estado TEXT NOT NULL DEFAULT 'pendiente', -- pendiente | pagado | caducado | reembolsado
   metodo TEXT NOT NULL DEFAULT 'stripe',
@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS entradas_pedidos (
   stripe_payment_intent TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   paid_at TEXT,
-  email_enviado_at TEXT
+  email_enviado_at TEXT,
+  whatsapp_enviado_at TEXT,               -- cuándo se mandó por WhatsApp (Twilio)
+  whatsapp_error TEXT                     -- último error de WhatsApp, si lo hubo
 );
 CREATE INDEX IF NOT EXISTS idx_entradas_pedidos_session ON entradas_pedidos(stripe_session_id);
 CREATE INDEX IF NOT EXISTS idx_entradas_pedidos_pi ON entradas_pedidos(stripe_payment_intent);

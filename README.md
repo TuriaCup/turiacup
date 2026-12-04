@@ -218,7 +218,7 @@ El estado se guarda en la tabla `settings` de D1 (`torneo_publico` = `0` o `1`),
 ## Venta de entradas y control de acceso
 
 - **Público**: compra en `turiacup.com/entradas.html` y paga con Stripe. Ve sus entradas al momento en un enlace
-  privado (`/entradas/<código>`), que también le llega por email, con botones para guardarlas como imagen en el
+  privado (`/entradas/<código>`), que también le llega por email y por WhatsApp, con botones para guardarlas como imagen en el
   móvil y para mandárselas por WhatsApp. Si no le llega el email: `turiacup.com/recuperar-entradas.html`.
 - **Cada entrada** lleva un QR y un **número de 9 cifras** (el último es de control: si se teclea mal, el escáner
   dice «número mal escrito») y un **número de rifa** correlativo. Vale para las tres instalaciones y todos los días.
@@ -280,6 +280,34 @@ instalación vuelve a 0. Se lleva con contadores (`entradas_aforo`) para no leer
 - **Rifa**: «Sortear» elige un número al azar entre las entradas válidas (por defecto solo las que han entrado hoy,
   sin invitaciones). Quien ya ha salido no repite. «No se presentó» deja volver a sortear ese premio.
 - **Devoluciones** de compras por la web: desde el panel de Stripe. Un reembolso completo anula solas las entradas.
+
+### Envío por WhatsApp (Twilio)
+
+Las entradas se envían por **email y por WhatsApp** al móvil que pone el comprador (en la web es obligatorio; en la
+puerta y en las invitaciones, opcional). Si falta la configuración de Twilio, solo se envían por email y el panel
+lo avisa. En la lista de pedidos se ve si el WhatsApp llegó a enviarse y hay botón «Reenviar WhatsApp».
+
+Puesta en marcha (una sola vez, lo hace quien gestione el club):
+
+1. **Cuenta en Twilio** (twilio.com) y, desde ella, **número de WhatsApp**: Twilio da un número virtual; no hace
+   falta contratar una línea ni tener una SIM.
+2. **Verificación del club en Meta** (Meta Business Manager): nombre legal y CIF del club, dirección, web
+   (`turiacup.com`) y un documento oficial a nombre del club (por ejemplo, el certificado de inscripción en el
+   registro de entidades deportivas o los estatutos con el CIF). Twilio guía el proceso. Tarda de unos días a
+   varias semanas: conviene empezar ya. Sin verificar, Meta deja enviar a unas 250 personas distintas al día.
+3. **Plantilla del mensaje** (categoría «Utilidad», idioma español), en Twilio → Content Template Builder:
+   > Hola {{1}}, aquí tienes tus {{2}} para la Turia Cup: {{3}} Enséñalas en la puerta desde el móvil. No compartas este enlace.
+
+   `{{1}}` = nombre, `{{2}}` = «2 entradas», `{{3}}` = enlace. Cuando Meta la apruebe, copia su identificador (`HX…`).
+4. **Secretos del Worker**:
+   ```bash
+   wrangler secret put TWILIO_ACCOUNT_SID
+   wrangler secret put TWILIO_AUTH_TOKEN
+   wrangler secret put TWILIO_WHATSAPP_FROM   # el número de WhatsApp, con prefijo: +34…
+   wrangler secret put TWILIO_PLANTILLA_SID   # el HX… de la plantilla aprobada
+   ```
+
+Coste: unos 0,02 € por mensaje (tarifa de Meta + Twilio) y el número virtual.
 
 ### Copia de pruebas (pago simulado)
 

@@ -67,8 +67,8 @@ function pintar() {
         <input type="email" id="email" name="email" required maxlength="180" autocomplete="email">
       </div>
       <div class="form-row">
-        <label for="telefono">Teléfono (opcional)</label>
-        <input type="tel" id="telefono" name="telefono" maxlength="30" autocomplete="tel">
+        <label for="telefono">Móvil * <small>(te las enviamos también por WhatsApp)</small></label>
+        <input type="tel" id="telefono" name="telefono" required maxlength="20" autocomplete="tel" inputmode="tel" placeholder="600 123 456">
       </div>
       <div class="form-row form-hidden" aria-hidden="true">
         <label for="website">No rellenar</label>
@@ -77,7 +77,7 @@ function pintar() {
       <p class="form-row-full condiciones">
         El pago se hace en la pasarela segura de Stripe (tarjeta, Apple Pay o Google Pay).
         Cada entrada es para una persona y vale para las tres instalaciones y todos los días del torneo.
-        Al terminar verás tus entradas en pantalla y te llegarán por email (mira también en spam). Para cualquier incidencia o devolución,
+        Al terminar verás tus entradas en pantalla y te llegarán por email y por WhatsApp. Para cualquier incidencia o devolución,
         escríbenos a <a href="mailto:info@turiacup.com">info@turiacup.com</a>.
       </p>
       <div class="form-row form-row-full">
