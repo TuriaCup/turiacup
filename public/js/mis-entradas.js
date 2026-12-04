@@ -1,10 +1,12 @@
 // Página /entradas/<codigo>: confirma el pago y enseña las entradas con su QR.
+// También /e/<numero>-<firma>: UNA sola entrada (la que alguien reenvía a otra persona).
 
 document.getElementById('year').textContent = new Date().getFullYear();
 
 const contenido = document.getElementById('contenido');
 const codigo = (location.pathname.match(/^\/entradas\/([A-Za-z0-9]+)/) || [])[1]
   || new URLSearchParams(location.search).get('c') || '';
+const tokenSuelta = (location.pathname.match(/^\/e\/([0-9A-Za-z_-]+)/) || [])[1] || '';
 let intentos = 0;
 
 function euros(cents) {
@@ -18,7 +20,50 @@ function qrSvg(texto) {
   return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
 }
 
+async function cargarSuelta() {
+  let e;
+  try {
+    e = await fetchJson(`/api/entradas/entrada/${encodeURIComponent(tokenSuelta)}`);
+  } catch (err) {
+    contenido.innerHTML = `<p class="empty-state">${escapeHtml(err.message)}</p>`;
+    return;
+  }
+  contenido.innerHTML = `
+    <div class="pedido-cabecera">
+      <h1 class="entradas-titulo">${e.anulada ? 'Entrada anulada' : 'Tu entrada'}</h1>
+      <p>${e.anulada ? 'Esta entrada ya no es válida.' : `Entrada para la Turia Cup (compra de ${escapeHtml(e.nombre)}).
+        Enseña el QR en la puerta desde el móvil o impreso. Vale para una persona, las tres instalaciones y todos los días.`}</p>
+      ${e.anulada ? '' : `<div class="guardar-entradas no-print">
+        <a class="btn btn-primary" href="/e/${encodeURIComponent(e.enlace)}.pdf" target="_blank" rel="noopener">📄 Descargar PDF</a>
+        <button class="btn btn-ghost" id="guardarBtn" type="button">📲 Guardar como imagen</button>
+      </div>`}
+    </div>
+    <div class="lista-entradas">${ticketHtml(e, e.posicion - 1, e.total, false)}</div>`;
+  const g = document.getElementById('guardarBtn');
+  if (g) g.addEventListener('click', () => guardarImagen([e], { nombre: e.nombre }));
+}
+
+function ticketHtml(e, i, total, conAcciones) {
+  const enlace = `${location.origin}/e/${e.enlace}`;
+  return `
+    <div class="entrada-ticket ${e.anulada ? 'anulada' : ''}">
+      <div class="ticket-cabecera">
+        <img src="/img/brand/logo-lockup-black.png" alt="Turia Cup">
+        <span>${i + 1} / ${total}</span>
+      </div>
+      <div class="ticket-tipo">${escapeHtml(e.tipo)}</div>
+      <div class="ticket-qr">${e.anulada ? '<div class="ticket-anulada">ANULADA</div>' : qrSvg(`TC-${e.numero}`)}</div>
+      <div class="ticket-numero"><small>Nº de entrada</small>${escapeHtml(numeroBonito(e.numero))}</div>
+      ${e.rifa ? `<div class="ticket-rifa">Rifa Nº ${String(e.rifa).padStart(4, '0')}</div>` : ''}
+      ${conAcciones && !e.anulada && e.enlace ? `<div class="ticket-acciones no-print">
+        <a class="btn-mini" href="https://wa.me/?text=${encodeURIComponent(`Tu entrada para la Turia Cup: ${enlace}`)}" target="_blank" rel="noopener">💬 Enviar esta entrada</a>
+        <a class="btn-mini" href="/e/${encodeURIComponent(e.enlace)}.pdf" target="_blank" rel="noopener">📄 PDF</a>
+      </div>` : ''}
+    </div>`;
+}
+
 async function cargar() {
+  if (tokenSuelta) return cargarSuelta();
   if (!codigo) {
     contenido.innerHTML = '<p class="empty-state">Enlace no válido.</p>';
     return;
@@ -78,7 +123,8 @@ async function cargar() {
       </p>
       ${reembolsado ? '' : `
         <div class="guardar-entradas no-print">
-          <button class="btn btn-primary" id="guardarBtn" type="button">📲 Guardar en el móvil</button>
+          <a class="btn btn-primary" href="/entradas/${encodeURIComponent(codigo)}.pdf" target="_blank" rel="noopener">📄 Descargar PDF</a>
+          <button class="btn btn-ghost" id="guardarBtn" type="button">📲 Guardar como imagen</button>
           <a class="btn btn-whatsapp" id="whatsappBtn" target="_blank" rel="noopener">Enviármelas por WhatsApp</a>
           <button class="btn btn-ghost" id="imprimirBtn" type="button">Imprimir</button>
         </div>
@@ -88,18 +134,10 @@ async function cargar() {
           pedido.telefono ? ` por WhatsApp al <strong>${escapeHtml(pedido.telefono)}</strong>` : ''}.
           Si no ves el email, mira en la carpeta de spam o correo no deseado.</p>` : ''}`}
     </div>
+    ${pedido.entradas.length > 1 && !reembolsado ? `<p class="aviso-reenviar no-print">¿Alguna es para otra persona?
+      Pulsa <strong>«Enviar esta entrada»</strong> debajo de su QR: le llega solo la suya.</p>` : ''}
     <div class="lista-entradas">
-      ${pedido.entradas.map((e, i) => `
-        <div class="entrada-ticket ${e.anulada ? 'anulada' : ''}">
-          <div class="ticket-cabecera">
-            <img src="/img/brand/logo-lockup-black.png" alt="Turia Cup">
-            <span>${i + 1} / ${pedido.entradas.length}</span>
-          </div>
-          <div class="ticket-tipo">${escapeHtml(e.tipo)}</div>
-          <div class="ticket-qr">${e.anulada ? '<div class="ticket-anulada">ANULADA</div>' : qrSvg(`TC-${e.numero}`)}</div>
-          <div class="ticket-numero"><small>Nº de entrada</small>${escapeHtml(numeroBonito(e.numero))}</div>
-          ${e.rifa ? `<div class="ticket-rifa">Rifa Nº ${String(e.rifa).padStart(4, '0')}</div>` : ''}
-        </div>`).join('')}
+      ${pedido.entradas.map((e, i) => ticketHtml(e, i, pedido.entradas.length, true)).join('')}
     </div>`;
 
   if (reembolsado) return;

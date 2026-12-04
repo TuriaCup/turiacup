@@ -2,6 +2,37 @@
 
 import { escapeHtml } from './http.js';
 import { enviarWhatsapp, whatsappConfigurado } from './whatsapp.js';
+import { pdfEntradas, base64 } from './pdf.js';
+
+// --- Enlace propio de cada entrada (/e/<numero>-<firma>): para reenviar a otra persona solo la suya ---
+
+async function firma(env, numero) {
+  const clave = await crypto.subtle.importKey('raw', new TextEncoder().encode(`${env.SESSION_SECRET}:entrada`),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', clave, new TextEncoder().encode(numero)));
+  let s = '';
+  for (const b of sig.slice(0, 9)) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+export async function tokenEntrada(env, numero) {
+  return `${numero}-${await firma(env, numero)}`;
+}
+
+/** «852232461-AbC…» → el número si la firma cuadra, o null. */
+export async function leerTokenEntrada(env, token) {
+  const m = /^(\d{9})-([A-Za-z0-9_-]{12})$/.exec(token || '');
+  if (!m || !env.SESSION_SECRET) return null;
+  return (await firma(env, m[1])) === m[2] ? m[1] : null;
+}
+
+/** Entradas de un pedido listas para el PDF: [{ numero, rifa, tipo, anulada }]. */
+export async function entradasParaPdf(env, pedidoId) {
+  const { results } = await env.DB.prepare(
+    'SELECT numero, rifa, tipo_nombre AS tipo, anulada FROM entradas WHERE pedido_id = ? ORDER BY id'
+  ).bind(pedidoId).all();
+  return results;
+}
 
 const ALFABETO = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // sin 0/O ni 1/I/L, que se confunden al leerlos
 export const METODOS_PUERTA = ['efectivo', 'tarjeta'];
@@ -280,6 +311,7 @@ export async function enviarWhatsappEntradas(env, pedido, origen) {
     1: String(pedido.nombre).split(' ')[0].slice(0, 40),
     2: n === 1 ? '1 entrada' : `${n} entradas`,
     3: `${origen}/entradas/${pedido.codigo}`,
+    4: `${pedido.codigo}.pdf`, // la plantilla lleva el PDF como documento: https://turiacup.com/entradas/{{4}}
   });
   await env.DB.prepare(
     `UPDATE entradas_pedidos SET whatsapp_enviado_at = CASE WHEN ? THEN datetime('now') ELSE whatsapp_enviado_at END,
@@ -294,6 +326,14 @@ export async function enviarEmailEntradas(env, pedido, origen) {
   const lineas = await getLineas(env, pedido.id);
   const enlace = `${origen}/entradas/${pedido.codigo}`;
   const invitacion = pedido.metodo === 'invitacion';
+  // Un PDF por entrada, para que cada uno pueda reenviar la suya, y el enlace propio de cada una.
+  const entradas = await entradasParaPdf(env, pedido.id);
+  const adjuntos = entradas.map((e, i) => ({
+    filename: entradas.length === 1 ? 'Turia-Cup-entrada.pdf' : `Turia-Cup-entrada-${i + 1}-de-${entradas.length}.pdf`,
+    content: base64(pdfEntradas([e], { comprador: pedido.nombre, desde: i, total: entradas.length })),
+  }));
+  const enlacesSueltos = entradas.length > 1 ? await Promise.all(entradas.map(async (e, i) =>
+    `<li>Entrada ${i + 1}: <a href="${origen}/e/${await tokenEntrada(env, e.numero)}">${origen}/e/${await tokenEntrada(env, e.numero)}</a></li>`)) : [];
   const total = lineas.reduce((s, l) => s + l.cantidad, 0);
   const resumen = lineas.map((l) => `<li>${l.cantidad} × ${escapeHtml(l.nombre)}${
     l.precio_cents ? ` — ${formatEuros(l.precio_cents * l.cantidad)}` : ''}</li>`).join('');
@@ -315,6 +355,9 @@ export async function enviarEmailEntradas(env, pedido, origen) {
       </p>
       <p style="font-size:13px;color:#6b6058">Si el botón no funciona, copia esta dirección: ${enlace}<br>
          No compartas este enlace: quien lo tenga puede usar tus entradas.</p>
+      <p>También van <strong>adjuntas en PDF</strong>${entradas.length > 1 ? ', una por persona' : ''}: guárdalas, imprímelas o enséñalas desde el móvil.</p>
+      ${enlacesSueltos.length ? `<p>¿Una entrada es para otra persona? Reenvíale su PDF o su enlace, que solo lleva esa entrada:</p>
+      <ul style="font-size:14px">${enlacesSueltos.join('')}</ul>` : ''}
       <p style="font-size:13px;color:#6b6058">Referencia: ${escapeHtml(pedido.codigo.slice(0, 6))}
          · Dudas: <a href="mailto:info@turiacup.com">info@turiacup.com</a></p>
     </div>`;
@@ -329,6 +372,7 @@ export async function enviarEmailEntradas(env, pedido, origen) {
         reply_to: env.NOTIFY_EMAIL || undefined,
         subject: invitacion ? 'Tu invitación para la Turia Cup' : 'Tus entradas para la Turia Cup',
         html,
+        attachments: adjuntos,
       }),
     });
     if (!res.ok) return false;

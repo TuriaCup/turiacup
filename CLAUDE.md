@@ -177,8 +177,14 @@ Los dos ficheros son idempotentes (`CREATE TABLE IF NOT EXISTS`) y se aplican a 
   `/plantilla/:slug`. No confundir con el fichero `entradas.html` (la página de compra).
 - **Las entradas salen por dos canales**: `enviarEntradas` (`worker/lib/entradas.js`) manda email (Resend) y WhatsApp
   (Twilio, `worker/lib/whatsapp.js`) a la vez. Úsala siempre que se creen o reenvíen entradas. El WhatsApp usa una
-  plantilla aprobada por Meta con tres variables (nombre, «N entradas», enlace): si cambias el orden o el número de
+  plantilla aprobada por Meta con cuatro variables (nombre, «N entradas», enlace, `<codigo>.pdf` del documento): si cambias el orden o el número de
   variables, hay que aprobar otra plantilla. Los móviles se guardan normalizados (`normalizarTelefono`, +34 por defecto).
+- **PDF de las entradas** (`worker/lib/pdf.js`): escrito a mano, sin librerías (Helvetica estándar, texto en WinAnsi, QR
+  como rectángulos con el `qrcode.js` de `public/js/vendor/`). Rutas: `/entradas/<codigo>.pdf` (todas, va en el
+  WhatsApp como `{{4}}`) y `/e/<token>.pdf` (una). El email adjunta un PDF por entrada.
+- **Enlace de una sola entrada**: `/e/<numero>-<firma>`, firma = HMAC de `SESSION_SECRET` (`tokenEntrada` /
+  `leerTokenEntrada` en `lib/entradas.js`). Cambiar `SESSION_SECRET` invalida estos enlaces (y los de los emails ya
+  enviados); el enlace del pedido (`/entradas/<codigo>`) no depende de él.
 - **`STRIPE_API_BASE`, `RESEND_API_BASE` y `TWILIO_API_BASE`** solo sirven para probar en local contra servicios simulados.
   **`PAGO_SIMULADO = "1"`** es para una copia de pruebas con su propia D1: nunca en producción.
 - **La puerta tiene su propia sesión** (`PUERTA_PASSWORD` + nombre, cookie `puerta_session`, `sesionPuerta` en

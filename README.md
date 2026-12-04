@@ -220,6 +220,9 @@ El estado se guarda en la tabla `settings` de D1 (`torneo_publico` = `0` o `1`),
 - **Público**: compra en `turiacup.com/entradas.html` y paga con Stripe. Ve sus entradas al momento en un enlace
   privado (`/entradas/<código>`), que también le llega por email y por WhatsApp, con botones para guardarlas como imagen en el
   móvil y para mandárselas por WhatsApp. Si no le llega el email: `turiacup.com/recuperar-entradas.html`.
+- **PDF**: el email lleva **un PDF por entrada** adjunto (para reenviar a cada persona la suya) y el WhatsApp, el PDF
+  con todas. En la página de las entradas hay «Descargar PDF» y, en cada entrada, **«Enviar esta entrada»**: manda
+  por WhatsApp un enlace propio (`/e/<número>-<firma>`) que solo enseña esa entrada.
 - **Cada entrada** lleva un QR y un **número de 9 cifras** (el último es de control: si se teclea mal, el escáner
   dice «número mal escrito») y un **número de rifa** correlativo. Vale para las tres instalaciones y todos los días.
 - **Puerta**: `turiacup.com/control-acceso.html` en el móvil del personal (ver más abajo).
@@ -295,10 +298,14 @@ Puesta en marcha (una sola vez, lo hace quien gestione el club):
    (`turiacup.com`) y un documento oficial a nombre del club (por ejemplo, el certificado de inscripción en el
    registro de entidades deportivas o los estatutos con el CIF). Twilio guía el proceso. Tarda de unos días a
    varias semanas: conviene empezar ya. Sin verificar, Meta deja enviar a unas 250 personas distintas al día.
-3. **Plantilla del mensaje** (categoría «Utilidad», idioma español), en Twilio → Content Template Builder:
-   > Hola {{1}}, aquí tienes tus {{2}} para la Turia Cup: {{3}} Enséñalas en la puerta desde el móvil. No compartas este enlace.
+3. **Plantilla del mensaje** (categoría «Utilidad», idioma español), en Twilio → Content Template Builder, de tipo
+   **con documento** (el PDF de las entradas va adjunto):
+   - Documento (cabecera): `https://turiacup.com/entradas/{{4}}`
+   - Texto:
+     > Hola {{1}}, aquí tienes tus {{2}} para la Turia Cup: {{3}} Enséñalas en la puerta desde el móvil. No compartas este enlace.
 
-   `{{1}}` = nombre, `{{2}}` = «2 entradas», `{{3}}` = enlace. Cuando Meta la apruebe, copia su identificador (`HX…`).
+   `{{1}}` = nombre, `{{2}}` = «2 entradas», `{{3}}` = enlace a las entradas, `{{4}}` = el PDF (`<código>.pdf`).
+   Cuando Meta la apruebe, copia su identificador (`HX…`).
 4. **Secretos del Worker**:
    ```bash
    wrangler secret put TWILIO_ACCOUNT_SID

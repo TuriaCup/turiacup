@@ -260,3 +260,12 @@
 @keyframes ultimo-entra { from { transform: scale(.96); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .control-ultimo.nuevo { animation: none; } }
 .control-historial li[class] { background: rgba(255,255,255,.06); }
+
+/* Acciones de cada entrada: reenviarla sola o bajar su PDF */
+.ticket-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.btn-mini {
+  display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 8px; font-size: .88rem;
+  font-weight: 700; text-decoration: none; border: 1px solid var(--border); color: var(--blue-900); background: var(--white);
+}
+.btn-mini:hover { border-color: var(--blue-500); }
+.aviso-reenviar { background: #fff3e6; border: 1px solid #f5dca8; border-radius: var(--radius); padding: 10px 14px; margin: 0 0 16px; }

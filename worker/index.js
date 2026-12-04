@@ -48,6 +48,9 @@ import {
   handleAdminInforme,
   handleRecuperarEntradas,
   handlePagoSimulado,
+  handlePdfPedido,
+  handleGetEntradaSuelta,
+  handlePdfEntradaSuelta,
 } from './routes/entradas.js';
 import {
   handlePuertaMe,
@@ -311,6 +314,16 @@ export default {
       if (pathname === '/api/entradas/recuperar' && method === 'POST') return handleRecuperarEntradas(request, env);
       if (pathname === '/api/entradas/comprar' && method === 'POST') return handleComprarEntradas(request, env);
       if (pathname === '/api/stripe/webhook' && method === 'POST') return handleStripeWebhook(request, env);
+
+      // PDFs y entrada suelta (antes de /entradas/:codigo, que si no se quedaría con «XXXX.pdf»)
+      let pdf = /^\/entradas\/([A-Z0-9]{20})\.pdf$/.exec(pathname);
+      if (pdf && method === 'GET') return handlePdfPedido(request, env, pdf[1]);
+      pdf = /^\/e\/([0-9A-Za-z_-]+)\.pdf$/.exec(pathname);
+      if (pdf && method === 'GET') return handlePdfEntradaSuelta(request, env, pdf[1]);
+      params = matchPath('/e/:token', pathname);
+      if (params && method === 'GET') return servirPaginaConCodigo(request, env, '/mis-entradas.html', params.token);
+      params = matchPath('/api/entradas/entrada/:token', pathname);
+      if (params && method === 'GET') return handleGetEntradaSuelta(request, env, params.token);
 
       params = matchPath('/api/entradas/pedido/:codigo', pathname);
       if (params && method === 'GET') return handleGetPedidoPublico(request, env, params.codigo);

@@ -12,8 +12,9 @@ import { escapeHtml } from '../lib/http.js';
 import {
   ensureEntradasTables, codigoAleatorio, diaMadrid, getPedidoPorCodigo, getLineas, getEntradasDePedido,
   confirmarPedido, enviarEntradas, enviarEmailEntradas, enviarWhatsappEntradas, anularPedidoPorPaymentIntent, crearPedidoDirecto, leerAforo,
-  desdeSql, numeroBonito,
+  desdeSql, numeroBonito, tokenEntrada, leerTokenEntrada, entradasParaPdf,
 } from '../lib/entradas.js';
+import { pdfEntradas } from '../lib/pdf.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_POR_PEDIDO = 20;
@@ -194,10 +195,62 @@ export async function handleGetPedidoPublico(request, env, codigo) {
     total_cents: pedido.total_cents,
     referencia: pedido.codigo.slice(0, 6),
     lineas: await getLineas(env, pedido.id),
-    entradas: entradas.map((e) => ({
+    entradas: await Promise.all(entradas.map(async (e) => ({
       numero: e.numero, rifa: e.rifa, tipo: e.tipo_nombre, anulada: Boolean(e.anulada), usada: e.accesos > 0,
-    })),
+      enlace: await tokenEntrada(env, e.numero),
+    }))),
   });
+}
+
+function respuestaPdf(bytes, nombre) {
+  return new Response(bytes, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${nombre}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Robots-Tag': 'noindex',
+    },
+  });
+}
+
+/** /entradas/<codigo>.pdf: todas las entradas del pedido (es lo que va adjunto en el WhatsApp). */
+export async function handlePdfPedido(request, env, codigo) {
+  if (!/^[A-Z0-9]{20}$/.test(codigo || '')) return new Response('No encontrado', { status: 404 });
+  const pedido = await getPedidoPorCodigo(env, codigo);
+  if (!pedido || (pedido.estado !== 'pagado' && pedido.estado !== 'reembolsado')) return new Response('No encontrado', { status: 404 });
+  const entradas = await entradasParaPdf(env, pedido.id);
+  return respuestaPdf(pdfEntradas(entradas, { comprador: pedido.nombre }), 'Turia-Cup-entradas.pdf');
+}
+
+async function entradaPorToken(env, token) {
+  const numero = await leerTokenEntrada(env, token);
+  if (!numero) return null;
+  await ensureEntradasTables(env);
+  return env.DB.prepare(
+    `SELECT e.numero, e.rifa, e.tipo_nombre AS tipo, e.anulada, e.pedido_id, p.nombre, p.estado,
+            (SELECT COUNT(*) FROM entradas x WHERE x.pedido_id = e.pedido_id AND x.id <= e.id) AS posicion,
+            (SELECT COUNT(*) FROM entradas x WHERE x.pedido_id = e.pedido_id) AS total
+     FROM entradas e JOIN entradas_pedidos p ON p.id = e.pedido_id WHERE e.numero = ?`
+  ).bind(numero).first();
+}
+
+/** /api/entradas/entrada/<token>: una sola entrada (la que se reenvía a otra persona). */
+export async function handleGetEntradaSuelta(request, env, token) {
+  const e = await entradaPorToken(env, token);
+  if (!e) return jsonResponse({ error: 'Entrada no encontrada.' }, 404);
+  return jsonResponse({
+    numero: e.numero, rifa: e.rifa, tipo: e.tipo, anulada: Boolean(e.anulada) || e.estado !== 'pagado',
+    nombre: e.nombre, posicion: e.posicion, total: e.total, enlace: token,
+  });
+}
+
+/** /e/<token>.pdf: el PDF de una sola entrada. */
+export async function handlePdfEntradaSuelta(request, env, token) {
+  const e = await entradaPorToken(env, token);
+  if (!e) return new Response('No encontrado', { status: 404 });
+  const anulada = Boolean(e.anulada) || e.estado !== 'pagado';
+  return respuestaPdf(pdfEntradas([{ ...e, anulada }], { comprador: e.nombre, desde: e.posicion - 1, total: e.total }),
+    `Turia-Cup-entrada-${e.posicion}.pdf`);
 }
 
 /**
