@@ -457,6 +457,8 @@
             etapa(m) ? (enlaceEtapa(m) ? `<a href="${enlaceEtapa(m)}">${escapeHtml(etapa(m))}</a>` : escapeHtml(etapa(m))) : '',
             m.venue ? `<a href="${enlaceCampo(m.venue)}">${escapeHtml(campoCorto(m.venue))}</a>` : '',
           ].filter(Boolean).join(' · ')}</div>
+          <button type="button" class="a-boton a-boton-ancho" data-compartir-partido="${m.id}" data-texto="${escapeHtml(
+            `${m.home_team_name} ${m.played || live ? `${m.home_score ?? 0}-${m.away_score ?? 0}` : 'vs'} ${m.away_team_name} · ${m.category} · Turia Cup`)}">Compartir este partido</button>
         </div>
         ${(m.played || live) && goles.length ? `${seccion('Goles')}<div class="a-card a-goles2"><div>${columna(m.home_team_id)}</div><div>${columna(m.away_team_id)}</div></div>` : ''}
         ${(incidencias || []).length ? `${seccion('Incidencias')}<div class="a-card">${incidencias.map((e) => `
@@ -771,6 +773,11 @@
       $banner.hidden = true;
     } else if ('cerrarInstalar' in d) {
       escribir('tc-instalar-visto', '1'); b.closest('.a-instalar').remove();
+    } else if (d.compartirPartido) {
+      // El enlace vale en móvil y en ordenador (redireccion.js lleva a partido.html). Sin menú de compartir, WhatsApp.
+      const url = `${location.origin}/app#partido/${d.compartirPartido}`;
+      if (navigator.share) navigator.share({ title: 'Turia Cup', text: d.texto, url }).catch(() => {});
+      else window.open(`https://wa.me/?text=${encodeURIComponent(`${d.texto} ${url}`)}`, '_blank', 'noopener');
     } else if ('compartir' in d) {
       navigator.share({ title: 'Turia Cup', text: 'Resultados y clasificaciones de la Turia Cup', url: `${location.origin}/app` }).catch(() => {});
     } else if ('reintentar' in d) {
